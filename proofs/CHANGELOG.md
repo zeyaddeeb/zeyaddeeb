@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.7.1] - 2026-12-02
+
+### Bug Fixes
+
+- Update llm uri
+
 ## [proofs-v0.7.0] - 2026-12-02
 
 ### Dependency Updates

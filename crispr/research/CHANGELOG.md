@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.8.2] - 2026-12-02
+
+### Bug Fixes
+
+- Update llm uri
+
 ## [crispr-research-v0.8.1] - 2026-12-02
 
 ### Bug Fixes

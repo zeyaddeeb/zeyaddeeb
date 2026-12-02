@@ -1,5 +1,11 @@
 # Changelog
 
+## [deepseek-v0.6.1] - 2026-12-02
+
+### Bug Fixes
+
+- Update llm uri
+
 ## [deepseek-v0.6.0] - 2026-12-02
 
 ### Dependency Updates
