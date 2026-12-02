@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.12.1] - 2026-12-02
+
+### Bug Fixes
+
+- Cellgemma update
+
 ## [www-v0.12.0] - 2026-12-02
 
 ### Dependency Updates

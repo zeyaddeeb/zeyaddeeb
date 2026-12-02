@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.8.3] - 2026-12-02
+
+### Bug Fixes
+
+- Cellgemma update
+
 ## [crispr-research-v0.8.2] - 2026-12-02
 
 ### Bug Fixes
