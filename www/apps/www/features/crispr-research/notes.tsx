@@ -44,7 +44,7 @@ export function Notes() {
 			<Note title="Perturbation model referee">
 				<p>
 					The Shift referee queries Google DeepMind&apos;s CellGemma
-					(google/cellgemma-e4b, Apache 2.0) over raw completions using top-1000
+					(google/cellgemma-e4b, Apache 2.0) over streamed chat using top-1000
 					baseline gene expression cell sentences built from DepMap 24Q4
 					colorectal lines, so it can run CPU-quantized behind llama.cpp without
 					a GPU while Qwen3.5-4B remains the proposer. Before Shift may score,

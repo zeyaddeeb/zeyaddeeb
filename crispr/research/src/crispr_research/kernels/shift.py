@@ -1,8 +1,8 @@
-"""CellGemma Stage 1 perturbation referee over raw /v1/completions.
+"""CellGemma Stage 1 perturbation referee over /v1/chat/completions.
 
 Predicts ranked residual transcriptional shifts (+GENE / -GENE) from DepMap
 colorectal baseline cell sentences. Designed to work with CPU-quantized
-llama.cpp or vLLM OpenAI-compatible completions endpoints with no GPU on this
+llama.cpp or vLLM OpenAI-compatible chat endpoints with no GPU on this
 service. Gated against pinned primary perturbation benchmarks in shifts.toml.
 """
 
@@ -10,7 +10,8 @@ import json
 import os
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -82,10 +83,12 @@ def _http_get(
     return _client().get(url, headers=headers, timeout=timeout)
 
 
-def _http_post(
+def _http_stream(
     url: str, *, json: dict, headers: dict[str, str], timeout: float
-) -> httpx.Response:
-    return _client().post(url, json=json, headers=headers, timeout=timeout)
+) -> AbstractContextManager[httpx.Response]:
+    return _client().stream(
+        "POST", url, json=json, headers=headers, timeout=timeout
+    )
 
 
 def clear_cache() -> None:
@@ -313,14 +316,13 @@ def build_prompt(
         if description and description.strip()
         else f"CRISPR knockdown of human gene {gene} in {context_label} cells."
     )
-    body = (
+    return (
         f"{PREAMBLE}\n\n"
         f"Gene knockdown: {perturbation}\n\n"
         f"Source: {' '.join(source_genes)}\n\n"
         f"Mean Global prediction: {' '.join(mean_global_genes)}\n\n"
         "Target:"
     )
-    return f"<bos><|turn>user\n{body}<turn|>\n<|turn>model\n"
 
 
 def parse_residuals(text: str) -> list[tuple[str, str]]:
@@ -449,36 +451,60 @@ def service_status(*, cached: bool = True) -> tuple[bool, str]:
     return ok, detail
 
 
+def _events(response: httpx.Response, deadline: float) -> Iterator[dict]:
+    for line in response.iter_lines():
+        if time.monotonic() > deadline:
+            raise RuntimeError("CellGemma did not finish in time")
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            return
+        if not payload:
+            continue
+        event = json.loads(payload)
+        if not isinstance(event, dict) or "error" in event:
+            raise RuntimeError("CellGemma sent an invalid response")
+        yield event
+
+
 def complete(prompt: str) -> str:
     url = service_url()
     if not url:
         raise RuntimeError("RESEARCH_CELLGEMMA_URL is not configured")
+    wanted = model_name()
+    timeout = timeout_seconds()
+    deadline = time.monotonic() + timeout
     body = {
-        "model": model_name(),
-        "prompt": prompt,
+        "model": wanted,
+        "messages": [{"role": "user", "content": prompt}],
         "max_tokens": max_tokens(),
         "temperature": temperature(),
         "stop": ["<turn|>", "<eos>"],
-        "add_special_tokens": False,
+        "stream": True,
     }
-    response = _http_post(
-        f"{url}/completions",
+    text: list[str] = []
+    finished = False
+    with _http_stream(
+        f"{url}/chat/completions",
         json=body,
-        headers=_headers(),
-        timeout=timeout_seconds(),
-    )
-    if response.status_code >= 400:
-        raise RuntimeError(
-            f"CellGemma completions answered HTTP {response.status_code}"
-        )
-    payload = response.json()
-    choices = payload.get("choices") if isinstance(payload, dict) else None
-    if not isinstance(choices, list) or not choices:
-        raise RuntimeError("CellGemma returned no completion choices")
-    first = choices[0]
-    if isinstance(first, dict) and isinstance(first.get("text"), str):
-        return first["text"]
-    raise RuntimeError("CellGemma completion did not contain text")
+        headers=_headers() | {"accept": "text/event-stream"},
+        timeout=timeout,
+    ) as response:
+        if response.status_code >= 400:
+            raise RuntimeError(
+                f"CellGemma chat answered HTTP {response.status_code}"
+            )
+        for event in _events(response, deadline):
+            answered = str(event.get("model") or wanted)
+            if not _matches_model(answered, wanted):
+                raise RuntimeError(f"{answered} answered instead of {wanted}")
+            for choice in event.get("choices") or []:
+                text.append((choice.get("delta") or {}).get("content") or "")
+                finished = finished or choice.get("finish_reason") is not None
+    if not finished:
+        raise RuntimeError("CellGemma stream ended before completion")
+    return "".join(text)
 
 
 def residuals_for(

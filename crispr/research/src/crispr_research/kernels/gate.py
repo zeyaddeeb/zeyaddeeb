@@ -22,6 +22,7 @@ SHIFT_MIN_DISCRIMINATION = 0.50
 _LATER_LOCK = Lock()
 _LATER_CACHE: dict[str, tuple[float, dict]] = {}
 _SHIFT_LOCK = Lock()
+_SHIFT_RUN = Lock()
 _SHIFT_CACHE: dict[
     tuple[object, object, str, str], tuple[float | None, dict]
 ] = {}
@@ -514,10 +515,12 @@ def shift_checks() -> tuple[Check, ...]:
         positions
     )
     clean_wrap = (
-        prompt.startswith("<bos><|turn>user\n")
-        and prompt.endswith("<turn|>\n<|turn>model\n")
-        and "<think>" not in prompt
-        and "<|think|>" not in prompt
+        prompt.startswith(shift.PREAMBLE)
+        and prompt.endswith("\n\nTarget:")
+        and not any(
+            tag in prompt
+            for tag in ("<bos>", "<|turn>", "<turn|>", "<think>", "<|think|>")
+        )
     )
     parsed = shift.parse_residuals("+CDKN1A -MYC +CDKN1A -CCND1")
     deduped = parsed == [("+", "CDKN1A"), ("-", "MYC"), ("-", "CCND1")]
@@ -537,9 +540,9 @@ def shift_checks() -> tuple[Check, ...]:
             "Preamble -> Gene knockdown -> Source -> Mean Global -> Target",
         ),
         Check(
-            "prompt uses Gemma 4 turn tags without chat or thinking tokens",
+            "prompt leaves Gemma 4 turn tags to the server",
             clean_wrap,
-            "raw /v1/completions wrapper verified",
+            "one user message without turn or thinking tokens",
         ),
         Check(
             "residual parser extracts and deduplicates +GENE/-GENE tokens",
@@ -552,6 +555,20 @@ def shift_checks() -> tuple[Check, ...]:
             f"direction {fields['direction']}, strength {fields['strength']}",
         ),
     )
+
+
+def _unmeasured_shift(total_rows: int, why: str, *, transient: bool) -> dict:
+    return {
+        "measured": False,
+        "passed": False,
+        "transient": transient,
+        "benchmarks": total_rows,
+        "positive_recall": 0.0,
+        "sign_accuracy": 0.0,
+        "control_noise": 0.0,
+        "discrimination": 0.0,
+        "why": why,
+    }
 
 
 def _evaluate_shift_benchmarks(rows: list[dict]) -> dict:
@@ -567,17 +584,11 @@ def _evaluate_shift_benchmarks(rows: list[dict]) -> dict:
     for target, context in grouped:
         found, problem = shift.residuals_for(target, context)
         if problem is not None:
-            return {
-                "measured": False,
-                "passed": False,
-                "transient": True,
-                "benchmarks": len(rows),
-                "positive_recall": 0.0,
-                "sign_accuracy": 0.0,
-                "control_noise": 0.0,
-                "discrimination": 0.0,
-                "why": f"measurement gate failed on {target}: {problem}",
-            }
+            return _unmeasured_shift(
+                len(rows),
+                f"measurement gate failed on {target}: {problem}",
+                transient=True,
+            )
         residuals_by_key[(target, context)] = found
 
     return _score_shift_benchmarks(grouped, residuals_by_key, len(rows))
@@ -611,17 +622,11 @@ def _score_shift_benchmarks(
                     pos_hits += 1
 
     if pos_total == 0 or ctrl_total == 0:
-        return {
-            "measured": False,
-            "passed": False,
-            "transient": False,
-            "benchmarks": total_rows,
-            "positive_recall": 0.0,
-            "sign_accuracy": 0.0,
-            "control_noise": 0.0,
-            "discrimination": 0.0,
-            "why": "shifts.toml must include both positive and control rows",
-        }
+        return _unmeasured_shift(
+            total_rows,
+            "shifts.toml must include both positive and control rows",
+            transient=False,
+        )
 
     recall = pos_hits / pos_total
     sign_acc = pos_hits / pos_shifted if pos_shifted else 0.0
@@ -670,13 +675,24 @@ def _cached_shift_benchmark(rows: list[dict], *, cached: bool) -> dict:
             if entry is not None and (entry[0] is None or entry[0] > now):
                 return dict(entry[1])
 
-    measured_result = _evaluate_shift_benchmarks(rows)
-    expires = (
-        now + SHIFT_FAIL_TTL if measured_result.get("transient") else None
-    )
-    with _SHIFT_LOCK:
-        _SHIFT_CACHE[key] = (expires, measured_result)
-    return dict(measured_result)
+    if not _SHIFT_RUN.acquire(blocking=False):
+        return _unmeasured_shift(
+            len(rows),
+            "The shift benchmark is already running.",
+            transient=True,
+        )
+    try:
+        measured_result = _evaluate_shift_benchmarks(rows)
+        expires = (
+            time.monotonic() + SHIFT_FAIL_TTL
+            if measured_result.get("transient")
+            else None
+        )
+        with _SHIFT_LOCK:
+            _SHIFT_CACHE[key] = (expires, measured_result)
+        return dict(measured_result)
+    finally:
+        _SHIFT_RUN.release()
 
 
 def shift_gate(*, cached: bool = True) -> dict:

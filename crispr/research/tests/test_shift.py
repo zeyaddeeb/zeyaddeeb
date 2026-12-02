@@ -2,6 +2,7 @@ import json
 import threading
 import time
 from collections import deque
+from contextlib import contextmanager
 
 import duckdb
 import httpx
@@ -83,19 +84,38 @@ NOISY_OUTPUTS = {
 }
 
 
-def _mock_completions(outputs: dict[str, str], calls: list[str] | None = None):
-    def fake_post(url, *, json, headers, timeout):
-        prompt = json["prompt"]
+def _stream(*events):
+    @contextmanager
+    def opened():
+        lines = [f"data: {json.dumps(event)}\n\n" for event in events]
+        yield httpx.Response(200, text="".join([*lines, "data: [DONE]\n\n"]))
+
+    return opened()
+
+
+def _chunk(text, *, model="google/cellgemma-e4b", finish=None):
+    return {
+        "model": model,
+        "choices": [{"delta": {"content": text}, "finish_reason": finish}],
+    }
+
+
+def _said(text):
+    half = len(text) // 2
+    return _stream(_chunk(text[:half]), _chunk(text[half:], finish="stop"))
+
+
+def _mock_chat(outputs: dict[str, str], calls: list[str] | None = None):
+    def fake_stream(url, *, json, headers, timeout):
+        prompt = json["messages"][0]["content"]
         for target, reply in outputs.items():
             if f"gene {target} " in prompt:
                 if calls is not None:
                     calls.append(target)
-                return httpx.Response(200, json={"choices": [{"text": reply}]})
-        return httpx.Response(
-            200, json={"choices": [{"text": "+CDKN1A -MYC"}]}
-        )
+                return _said(reply)
+        return _said("+CDKN1A -MYC")
 
-    return fake_post
+    return fake_stream
 
 
 def test_every_shift_benchmark_row_is_well_formed():
@@ -115,7 +135,7 @@ def test_every_shift_benchmark_row_is_well_formed():
         assert row["why"]
 
 
-def test_cellgemma_prompt_follows_strict_template_without_chat_wrappers(
+def test_cellgemma_prompt_follows_strict_template_without_turn_tags(
     tmp_path, monkeypatch
 ):
     kg = tmp_path / "kg_sentences.json"
@@ -129,8 +149,11 @@ def test_cellgemma_prompt_follows_strict_template_without_chat_wrappers(
         description=shift.kg_description("MYC"),
     )
 
-    assert prompt.startswith("<bos><|turn>user\n")
-    assert prompt.endswith("<turn|>\n<|turn>model\n")
+    assert prompt.startswith(shift.PREAMBLE)
+    assert prompt.endswith("\n\nTarget:")
+    assert "<bos>" not in prompt
+    assert "<|turn>" not in prompt
+    assert "<turn|>" not in prompt
     assert "<think>" not in prompt
     assert "<|think|>" not in prompt
     assert "Gene knockdown: MYC encodes a transcription factor." in prompt
@@ -208,7 +231,7 @@ def test_service_status_matches_cellgemma_and_rejects_qwen_only(monkeypatch):
     assert ok
 
 
-def test_shift_reading_calls_raw_completions_with_colorectal_expression(
+def test_shift_reading_streams_chat_with_colorectal_expression(
     tmp_path, monkeypatch
 ):
     pack_path = _build_expression_pack(tmp_path)
@@ -218,14 +241,11 @@ def test_shift_reading_calls_raw_completions_with_colorectal_expression(
 
     seen = []
 
-    def fake_post(url, *, json, headers, timeout):
+    def fake_stream(url, *, json, headers, timeout):
         seen.append((url, json))
-        return httpx.Response(
-            200,
-            json={"choices": [{"text": "+CDKN1A -MYC -CCND1 +GPNMB"}]},
-        )
+        return _said("+CDKN1A -MYC -CCND1 +GPNMB")
 
-    monkeypatch.setattr(shift, "_http_post", fake_post)
+    monkeypatch.setattr(shift, "_http_stream", fake_stream)
 
     assert shift.expression_ready()
     assert "colorectal" in shift.contexts()
@@ -235,19 +255,113 @@ def test_shift_reading_calls_raw_completions_with_colorectal_expression(
     assert cohort.ungraded is None
     assert cohort.fields["up"] == 1.0
     assert cohort.fields["target_down"] == 1.0
-    assert seen[0][0] == "http://router/v1/completions"
+    assert seen[0][0] == "http://router/v1/chat/completions"
     assert seen[0][1]["model"] == "google/cellgemma-e4b"
     assert seen[0][1]["temperature"] == 0.0
-    assert seen[0][1]["add_special_tokens"] is False
-    assert "Source: ACTB GAPDH" in seen[0][1]["prompt"]
+    assert seen[0][1]["stream"] is True
+    assert [m["role"] for m in seen[0][1]["messages"]] == ["user"]
+    assert "Source: ACTB GAPDH" in seen[0][1]["messages"][0]["content"]
 
     line = shift.reading("MYC", "GPNMB", "HCT116")
     assert line.ungraded is None
     assert line.fields["up"] == 1.0
-    assert "Source: ACTB GAPDH MYC" in seen[1][1]["prompt"]
+    assert "Source: ACTB GAPDH MYC" in seen[1][1]["messages"][0]["content"]
 
     missing = shift.reading("MYC", "CDKN1A", "UNKNOWNLINE")
     assert missing.ungraded is not None
+
+
+def test_service_status_accepts_the_router_name(monkeypatch):
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_URL", "http://router/v1")
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_MODEL", "cellgemma")
+    monkeypatch.setattr(
+        shift,
+        "_http_get",
+        lambda url, *, headers, timeout: httpx.Response(
+            200, json={"data": [{"id": "mesh"}, {"id": "cellgemma"}]}
+        ),
+    )
+    ok, _ = shift.service_status(cached=False)
+    assert ok
+
+
+@pytest.mark.parametrize(
+    ("events", "problem"),
+    [
+        (
+            [_chunk("+CDKN1A", model="local", finish="stop")],
+            "local answered instead of cellgemma",
+        ),
+        ([_chunk("+CDKN1A", model="cellgemma")], "ended before completion"),
+        ([{"error": {"message": "overloaded"}}], "invalid response"),
+    ],
+)
+def test_complete_refuses_untrustworthy_streams(monkeypatch, events, problem):
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_URL", "http://router/v1")
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_MODEL", "cellgemma")
+    monkeypatch.setattr(
+        shift,
+        "_http_stream",
+        lambda url, *, json, headers, timeout: _stream(*events),
+    )
+    with pytest.raises(RuntimeError, match=problem):
+        shift.complete("prompt")
+
+
+def test_complete_reports_http_errors(monkeypatch):
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_URL", "http://router/v1")
+
+    @contextmanager
+    def refused(url, *, json, headers, timeout):
+        yield httpx.Response(404, text="route not found")
+
+    monkeypatch.setattr(shift, "_http_stream", refused)
+    with pytest.raises(RuntimeError, match="HTTP 404"):
+        shift.complete("prompt")
+
+
+def test_complete_stops_at_the_total_timeout(monkeypatch):
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_URL", "http://router/v1")
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_TIMEOUT", "5")
+    clock = iter([0.0, 1.0, 6.0])
+    monkeypatch.setattr(shift.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(
+        shift,
+        "_http_stream",
+        lambda url, *, json, headers, timeout: _said("+CDKN1A -MYC"),
+    )
+    with pytest.raises(RuntimeError, match="did not finish in time"):
+        shift.complete("prompt")
+
+
+def test_shift_benchmark_runs_once_at_a_time(tmp_path, monkeypatch):
+    pack_path = _build_expression_pack(tmp_path)
+    monkeypatch.setattr(kill, "PACK", pack_path)
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_URL", "http://router/v1")
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_MODEL", "google/cellgemma-e4b")
+    monkeypatch.setattr(
+        shift,
+        "_http_get",
+        lambda url, *, headers, timeout: httpx.Response(
+            200, json={"data": [{"id": "google/cellgemma-e4b"}]}
+        ),
+    )
+    nested: list[dict] = []
+    answer = _mock_chat(PASSING_OUTPUTS)
+
+    def fake_stream(url, *, json, headers, timeout):
+        if not nested:
+            nested.append(gate.shift_gate())
+        return answer(url, json=json, headers=headers, timeout=timeout)
+
+    monkeypatch.setattr(shift, "_http_stream", fake_stream)
+
+    report = gate.shift_gate()
+    assert nested[0]["ran"]
+    assert not nested[0]["measured"]
+    assert "already running" in nested[0]["why"]
+    assert report["passed"]
+    assert gate.shift_gate()["passed"]
 
 
 def test_shift_measurement_gate_batches_by_target_caches_and_scores(
@@ -268,7 +382,7 @@ def test_shift_measurement_gate_batches_by_target_caches_and_scores(
     )
     calls: list[str] = []
     monkeypatch.setattr(
-        shift, "_http_post", _mock_completions(PASSING_OUTPUTS, calls)
+        shift, "_http_stream", _mock_chat(PASSING_OUTPUTS, calls)
     )
 
     report = gate.shift_gate()
@@ -330,7 +444,7 @@ def test_shift_measurement_gate_blocks_scoring_for_noisy_checkpoint(
             200, json={"data": [{"id": "google/cellgemma-e4b"}]}
         ),
     )
-    monkeypatch.setattr(shift, "_http_post", _mock_completions(NOISY_OUTPUTS))
+    monkeypatch.setattr(shift, "_http_stream", _mock_chat(NOISY_OUTPUTS))
 
     report = gate.shift_gate()
     assert report["ran"]
@@ -399,7 +513,7 @@ async def test_shift_episode_pays_only_when_measurement_gate_passes(
         )
 
     # Failed measurement gate -> records verdict at 0.0 bits.
-    monkeypatch.setattr(shift, "_http_post", _mock_completions(NOISY_OUTPUTS))
+    monkeypatch.setattr(shift, "_http_stream", _mock_chat(NOISY_OUTPUTS))
     ungated = build(run_turns())
     rec_unpaid = await episode.run(ungated, fronts.SHIFT)
     rows_unpaid = ungated.store.cards(10)
@@ -409,9 +523,7 @@ async def test_shift_episode_pays_only_when_measurement_gate_passes(
 
     # Passing measurement gate -> pays positive skill bits.
     gate.clear_caches()
-    monkeypatch.setattr(
-        shift, "_http_post", _mock_completions(PASSING_OUTPUTS)
-    )
+    monkeypatch.setattr(shift, "_http_stream", _mock_chat(PASSING_OUTPUTS))
     calibrated = build(run_turns())
     rec_paid = await episode.run(calibrated, fronts.SHIFT)
     rows_paid = calibrated.store.cards(10)

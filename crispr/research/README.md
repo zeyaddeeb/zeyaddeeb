@@ -29,18 +29,23 @@ the service. No data download or cluster change happens automatically.
 
 ### CellGemma perturbation referee (`shift`)
 
-`shift` calls `google/cellgemma-e4b` (Apache 2.0) over an OpenAI-compatible raw
-`/v1/completions` gateway (`RESEARCH_CELLGEMMA_URL`, defaulting to
+`shift` calls `google/cellgemma-e4b` (Apache 2.0) over an OpenAI-compatible
+`/v1/chat/completions` gateway (`RESEARCH_CELLGEMMA_URL`, defaulting to
 `RESEARCH_AGENT_LLM_URL`, and `RESEARCH_CELLGEMMA_MODEL`, defaulting to
-`google/cellgemma-e4b`). No GPU is required on this service: you can serve a
-quantized GGUF via CPU `llama.cpp` behind `llm-router` while keeping
-`Qwen/Qwen3.5-4B` as the proposer. Optional settings are
-`RESEARCH_CELLGEMMA_MAX_TOKENS` (default `512`), `RESEARCH_CELLGEMMA_TIMEOUT`
-(default `180`), `RESEARCH_CELLGEMMA_TEMPERATURE` (default `0.0`), and
+`google/cellgemma-e4b`; the deployment uses `cellgemma`, its name on
+`llm-router`). The prompt goes out as one user message without turn tags, so the
+server must apply exactly `<bos><|turn>user\n{prompt}<turn|>\n<|turn>model\n`.
+Answers are streamed, and one that reports another model is refused. No GPU is
+required on this service: you can serve a quantized GGUF via CPU `llama.cpp`
+behind `llm-router` while keeping `Qwen/Qwen3.5-4B` as the proposer. Optional
+settings are `RESEARCH_CELLGEMMA_MAX_TOKENS` (default `512`),
+`RESEARCH_CELLGEMMA_TIMEOUT` (default `180`, total seconds for one answer; the
+deployment uses `600`), `RESEARCH_CELLGEMMA_TEMPERATURE` (default `0.0`), and
 `RESEARCH_CELLGEMMA_KG` (path to `kg_sentences.json`). `shift` degrades cleanly
 when unserved or missing baseline expression, and runs the 16-row `shifts.toml`
-perturbation benchmark (4 completions, cached per pack/model/benchmark snapshot)
-to decide whether the hosted checkpoint is calibrated enough to score.
+perturbation benchmark (4 answers, one run at a time, cached per
+pack/model/benchmark snapshot) to decide whether the hosted checkpoint is
+calibrated enough to score.
 
 This service and `bedside` require DuckDB 2. Upgrade both before sharing newly
 created database files: DuckDB 1.x cannot read the default 2.0 storage format.
