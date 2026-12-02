@@ -1,5 +1,11 @@
 # Changelog
 
+## [robot-v0.5.0] - 2026-12-02
+
+### Dependency Updates
+
+- **deps**: Update different deps
+
 ## [robot-v0.4.0] - 2026-11-20
 
 ### Features

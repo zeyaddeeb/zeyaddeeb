@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.5.0] - 2026-12-02
+
+### Dependency Updates
+
+- **deps**: Update different deps
+
 ## [crdt-v0.4.0] - 2026-11-12
 
 ### Dependency Updates
