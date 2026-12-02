@@ -177,10 +177,7 @@ def test_pack_build_ingests_mutations_signatures_and_expression(
         "ACH-3,1.0,0.0\n"
     )
     (depmap / "OmicsSomaticMutationsMatrixDamaging.csv").write_text(
-        ",APC (324),TP53 (7157)\n"
-        "ACH-1,0.0,0.0\n"
-        "ACH-2,1.0,1.0\n"
-        "ACH-3,0.0,1.0\n"
+        ",APC (324),TP53 (7157)\nACH-1,0.0,0.0\nACH-2,1.0,1.0\nACH-3,0.0,1.0\n"
     )
     (depmap / "OmicsExpressionProteinCodingGenesTPMLogp1.csv").write_text(
         ",ACTB (60),GAPDH (2597),MYC (4609),ZERO (1)\n"

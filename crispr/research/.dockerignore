@@ -4,5 +4,6 @@
 !uv.lock
 !method.toml
 !depths.toml
+!shifts.toml
 !src/
 **/__pycache__

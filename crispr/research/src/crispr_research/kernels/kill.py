@@ -133,9 +133,7 @@ def parse_genes(spec: str) -> tuple[str, ...]:
     )
 
 
-def _stratum_missing(
-    stratum: str, present: frozenset[str]
-) -> str | None:
+def _stratum_missing(stratum: str, present: frozenset[str]) -> str | None:
     if stratum in MUTATION_STRATA and not (
         {"mutation", "sequenced"} <= present
     ):

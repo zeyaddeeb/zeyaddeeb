@@ -185,9 +185,7 @@ def test_service_status_matches_cellgemma_and_rejects_qwen_only(monkeypatch):
 
     def fake_get(url, *, headers, timeout):
         assert url == "http://router/v1/models"
-        return httpx.Response(
-            200, json={"data": [{"id": "Qwen/Qwen3.5-4B"}]}
-        )
+        return httpx.Response(200, json={"data": [{"id": "Qwen/Qwen3.5-4B"}]})
 
     monkeypatch.setattr(shift, "_http_get", fake_get)
     ok, why = shift.service_status(cached=False)

@@ -172,7 +172,7 @@ def kg_description(target: str) -> str | None:
     try:
         stat = path.stat()
         table = _load_kg(str(path.resolve()), stat.st_mtime_ns, stat.st_size)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return table.get(target.upper())
 
@@ -523,9 +523,7 @@ def residuals_for(
     return residuals, None
 
 
-def reading(
-    target: str, readout: str, context: str = "colorectal"
-) -> Reading:
+def reading(target: str, readout: str, context: str = "colorectal") -> Reading:
     residuals, problem = residuals_for(target, context)
     if problem is not None:
         return Reading({}, problem)

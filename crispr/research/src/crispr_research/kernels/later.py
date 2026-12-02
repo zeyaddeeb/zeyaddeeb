@@ -217,10 +217,7 @@ def readings(ncts: Sequence[str], today: str) -> dict[str, Reading]:
             nct: Reading({}, f"the registry did not answer for {nct}")
             for nct in unique
         }
-    return {
-        nct: _parse_study(nct, batch.get(nct), today)
-        for nct in unique
-    }
+    return {nct: _parse_study(nct, batch.get(nct), today) for nct in unique}
 
 
 def probe(values: dict[str, object], today: str) -> Reading:

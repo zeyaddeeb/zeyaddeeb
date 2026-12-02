@@ -183,9 +183,7 @@ def _sql_path(path: Path) -> str:
     return str(path).replace("'", "''")
 
 
-def _obtain(
-    name: str, fetcher: Callable[[Source], Path] | None
-) -> Path:
+def _obtain(name: str, fetcher: Callable[[Source], Path] | None) -> Path:
     if fetcher is not None:
         return fetcher(SOURCE_BY_NAME[name])
     return DEPMAP / name
@@ -515,9 +513,7 @@ def lengthen(wide: Path, models: set[str], target: Path) -> None:
             )
 
 
-def extract_signatures(
-    wide: Path, models: set[str], target: Path
-) -> None:
+def extract_signatures(wide: Path, models: set[str], target: Path) -> None:
     with (
         wide.open(newline="") as source,
         target.open("w", newline="") as written,
