@@ -65,7 +65,7 @@ impl Config {
             mode,
             llm_url: var(
                 "PROOFS_AGENT_LLM_URL",
-                "http://inference-gateway.llm.svc.cluster.local:1234/v1",
+                "http://llm.llm-router.svc.cluster.local/v1",
             ),
             model: model(),
             api_key: var("PROOFS_AGENT_API_KEY", "none"),

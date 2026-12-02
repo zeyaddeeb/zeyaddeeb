@@ -76,7 +76,7 @@ class Config:
             mode=Mode(switch),
             llm_url=var(
                 "RESEARCH_AGENT_LLM_URL",
-                "http://inference-gateway.llm.svc.cluster.local:1234/v1",
+                "http://llm.llm-router.svc.cluster.local/v1",
             ),
             model=var("RESEARCH_AGENT_MODEL", "Qwen/Qwen3.5-4B"),
             api_key=var("RESEARCH_AGENT_API_KEY", "none"),
