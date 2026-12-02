@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import http.client
 import shutil
 import urllib.request
 from collections import defaultdict
@@ -85,6 +86,12 @@ SOURCES = (
 
 SOURCE_BY_NAME = {source.name: source for source in SOURCES}
 DEPMAP = DATA / "depmap"
+KNOWLEDGE = DATA / "kg_sentences.json"
+KNOWLEDGE_MD5 = "6d587c23056d1f0e5d2370044425cdb5"
+KNOWLEDGE_URL = (
+    "https://huggingface.co/google/cellgemma-e4b/resolve/"
+    "6212145e0131d3744171739ea5232afc6aaa7c76/kg_sentences.json"
+)
 
 
 def digest(path: Path) -> str:
@@ -97,33 +104,45 @@ def digest(path: Path) -> str:
     return found.hexdigest()
 
 
-def fetch(source: Source) -> Path:
-    DEPMAP.mkdir(parents=True, exist_ok=True)
-    target = DEPMAP / source.name
+def _download(url: str, target: Path, md5: str) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
 
-    if target.exists() and digest(target) == source.md5:
+    if target.exists() and digest(target) == md5:
         return target
 
     partial = target.with_name(f"{target.name}.part")
 
     with (
-        urllib.request.urlopen(
-            f"{DOWNLOAD}{source.file_id}", timeout=TIMEOUT
-        ) as answer,
+        urllib.request.urlopen(url, timeout=TIMEOUT) as answer,
         partial.open("wb") as written,
     ):
         shutil.copyfileobj(answer, written, CHUNK)
 
-    if digest(partial) != source.md5:
+    if digest(partial) != md5:
         partial.unlink(missing_ok=True)
 
         raise RuntimeError(
-            f"{source.name} does not match its recorded md5; refusing it"
+            f"{target.name} does not match its recorded md5; refusing it"
         )
 
     partial.replace(target)
 
     return target
+
+
+def fetch(source: Source) -> Path:
+    return _download(
+        f"{DOWNLOAD}{source.file_id}", DEPMAP / source.name, source.md5
+    )
+
+
+def fetch_knowledge() -> Path:
+    try:
+        return _download(KNOWLEDGE_URL, KNOWLEDGE, KNOWLEDGE_MD5)
+    except (OSError, http.client.HTTPException) as error:
+        raise RuntimeError(
+            f"{KNOWLEDGE.name} could not be fetched: {error}"
+        ) from error
 
 
 def _current(path: Path) -> bool:
@@ -149,6 +168,12 @@ def _current(path: Path) -> bool:
 
 
 def prepare(*, rebuild: bool = False) -> dict[str, object]:
+    report = _prepare_pack(rebuild=rebuild)
+
+    return report | {"knowledge": str(fetch_knowledge())}
+
+
+def _prepare_pack(*, rebuild: bool) -> dict[str, object]:
     if not rebuild and _current(PACK):
         return {"pack": str(PACK), "built": False}
 

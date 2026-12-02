@@ -24,7 +24,7 @@ _LATER_CACHE: dict[str, tuple[float, dict]] = {}
 _SHIFT_LOCK = Lock()
 _SHIFT_RUN = Lock()
 _SHIFT_CACHE: dict[
-    tuple[object, object, str, str], tuple[float | None, dict]
+    tuple[object, object, object, str, str], tuple[float | None, dict]
 ] = {}
 
 
@@ -508,7 +508,7 @@ def shift_checks() -> tuple[Check, ...]:
         "\n\nGene knockdown:",
         "\n\nSource:",
         "\n\nMean Global prediction:",
-        "\n\nTarget:",
+        "\nTarget: ",
     )
     positions = [prompt.find(marker) for marker in sections]
     ordered = all(pos >= 0 for pos in positions) and positions == sorted(
@@ -516,7 +516,7 @@ def shift_checks() -> tuple[Check, ...]:
     )
     clean_wrap = (
         prompt.startswith(shift.PREAMBLE)
-        and prompt.endswith("\n\nTarget:")
+        and prompt.endswith(" ACTB\nTarget: ")
         and not any(
             tag in prompt
             for tag in ("<bos>", "<|turn>", "<turn|>", "<think>", "<|think|>")
@@ -665,6 +665,7 @@ def _cached_shift_benchmark(rows: list[dict], *, cached: bool) -> dict:
     key = (
         kill._stamp(),
         _file_stamp(SHIFTS),
+        _file_stamp(shift.kg_path()),
         shift.service_url(),
         shift.model_name(),
     )

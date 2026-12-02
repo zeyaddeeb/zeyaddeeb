@@ -10,6 +10,16 @@ from crispr_research import cli
 from crispr_research.data import pack
 
 
+@pytest.fixture(autouse=True)
+def knowledge(tmp_path, monkeypatch):
+    body = b'{"MYC": "MYC functional MAX"}'
+    target = tmp_path / "kg_sentences.json"
+    target.write_bytes(body)
+    monkeypatch.setattr(pack, "KNOWLEDGE", target)
+    monkeypatch.setattr(pack, "KNOWLEDGE_MD5", hashlib.md5(body).hexdigest())
+    return target
+
+
 def source(tmp_path, monkeypatch, body: bytes, md5: str) -> pack.Source:
     monkeypatch.setattr(pack, "DEPMAP", tmp_path / "depmap")
 
@@ -47,7 +57,7 @@ def _make_pack(path, tables):
         conn.close()
 
 
-def test_an_existing_pack_is_not_rebuilt(tmp_path, monkeypatch):
+def test_an_existing_pack_is_not_rebuilt(tmp_path, monkeypatch, knowledge):
     built = tmp_path / "pack.duckdb"
     _make_pack(built, pack.REQUIRED_TABLES)
     monkeypatch.setattr(pack, "PACK", built)
@@ -55,7 +65,55 @@ def test_an_existing_pack_is_not_rebuilt(tmp_path, monkeypatch):
         pack, "fetch", lambda source: pytest.fail("fetched again")
     )
 
-    assert pack.prepare() == {"pack": str(built), "built": False}
+    assert pack.prepare() == {
+        "pack": str(built),
+        "built": False,
+        "knowledge": str(knowledge),
+    }
+
+
+def test_an_existing_pack_still_gets_the_gene_descriptions(
+    tmp_path, monkeypatch, knowledge
+):
+    built = tmp_path / "pack.duckdb"
+    _make_pack(built, pack.REQUIRED_TABLES)
+    body = knowledge.read_bytes()
+    knowledge.unlink()
+    asked = []
+
+    def answer(url, timeout):
+        asked.append(url)
+        return io.BytesIO(body)
+
+    monkeypatch.setattr(pack, "PACK", built)
+    monkeypatch.setattr(pack.urllib.request, "urlopen", answer)
+
+    pack.prepare()
+    pack.prepare()
+
+    assert asked == [pack.KNOWLEDGE_URL]
+    assert knowledge.read_bytes() == body
+
+
+def test_unreachable_gene_descriptions_are_named_and_keep_the_pack(
+    tmp_path, monkeypatch, knowledge
+):
+    built = tmp_path / "pack.duckdb"
+    _make_pack(built, pack.REQUIRED_TABLES)
+    before = built.read_bytes()
+    knowledge.unlink()
+
+    def offline(url, timeout):
+        raise OSError("network unreachable")
+
+    monkeypatch.setattr(pack, "PACK", built)
+    monkeypatch.setattr(pack.urllib.request, "urlopen", offline)
+
+    with pytest.raises(RuntimeError, match=r"kg_sentences\.json could not"):
+        pack.prepare()
+
+    assert built.read_bytes() == before
+    assert not knowledge.exists()
 
 
 def test_an_outdated_pack_is_rebuilt_automatically(tmp_path, monkeypatch):

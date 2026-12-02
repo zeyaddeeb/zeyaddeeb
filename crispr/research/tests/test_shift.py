@@ -1,3 +1,4 @@
+import hashlib
 import json
 import threading
 import time
@@ -11,7 +12,7 @@ from fastapi.testclient import TestClient
 from gateway import Ring, Say, Script
 from test_agent import build
 
-from crispr_research import availability, cards
+from crispr_research import availability, cards, evidence
 from crispr_research.agent import episode, fronts
 from crispr_research.app import app
 from crispr_research.kernels import gate, kill, later, shift
@@ -150,7 +151,7 @@ def test_cellgemma_prompt_follows_strict_template_without_turn_tags(
     )
 
     assert prompt.startswith(shift.PREAMBLE)
-    assert prompt.endswith("\n\nTarget:")
+    assert prompt.endswith("Mean Global prediction: GAPDH ACTB\nTarget: ")
     assert "<bos>" not in prompt
     assert "<|turn>" not in prompt
     assert "<turn|>" not in prompt
@@ -162,8 +163,18 @@ def test_cellgemma_prompt_follows_strict_template_without_turn_tags(
     assert prompt.index("\n\nSource:") < prompt.index(
         "\n\nMean Global prediction:"
     )
-    assert prompt.index("\n\nMean Global prediction:") < prompt.index(
-        "\n\nTarget:"
+
+
+def test_shift_records_which_gene_descriptions_it_used(tmp_path, monkeypatch):
+    kg = tmp_path / "kg_sentences.json"
+    monkeypatch.setenv("RESEARCH_CELLGEMMA_KG", str(kg))
+    assert evidence.provenance("shift")["knowledge"] == "missing"
+
+    body = json.dumps({"MYC": "MYC functional MAX"}).encode()
+    kg.write_bytes(body)
+    assert (
+        evidence.provenance("shift")["knowledge"]
+        == hashlib.sha256(body).hexdigest()
     )
 
 

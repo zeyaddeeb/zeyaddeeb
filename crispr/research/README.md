@@ -18,6 +18,8 @@ PVC's `evidence/` directory with:
   automatically upgrades older packs missing the new tables via an atomic swap
   (keeping the prior pack intact if downloads fail). Pass `--rebuild` to force
   a full rebuild manually.
+- `kg_sentences.json`: CellGemma's gene descriptions (Apache 2.0), about 30 MB.
+  The same `pack` command downloads the pinned copy when it is missing.
 - `bedside.duckdb`: the existing patient analysis database.
 - `chord/data_clinical_patient.txt`: the cohort metadata used by the patient gate.
 
@@ -41,10 +43,12 @@ behind `llm-router` while keeping `Qwen/Qwen3.5-4B` as the proposer. Optional
 settings are `RESEARCH_CELLGEMMA_MAX_TOKENS` (default `512`),
 `RESEARCH_CELLGEMMA_TIMEOUT` (default `180`, total seconds for one answer; the
 deployment uses `600`), `RESEARCH_CELLGEMMA_TEMPERATURE` (default `0.0`), and
-`RESEARCH_CELLGEMMA_KG` (path to `kg_sentences.json`). `shift` degrades cleanly
-when unserved or missing baseline expression, and runs the 16-row `shifts.toml`
-perturbation benchmark (4 answers, one run at a time, cached per
-pack/model/benchmark snapshot) to decide whether the hosted checkpoint is
+`RESEARCH_CELLGEMMA_KG` (path to `kg_sentences.json`, default
+`RESEARCH_DATA/kg_sentences.json`). A gene without a description there gets a
+plain CRISPR knockdown sentence. `shift` degrades cleanly when unserved or
+missing baseline expression, and runs the 16-row `shifts.toml` perturbation
+benchmark (4 answers, one run at a time, cached per pack/gene
+description/model/benchmark snapshot) to decide whether the hosted checkpoint is
 calibrated enough to score.
 
 This service and `bedside` require DuckDB 2. Upgrade both before sharing newly

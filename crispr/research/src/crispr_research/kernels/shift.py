@@ -320,8 +320,8 @@ def build_prompt(
         f"{PREAMBLE}\n\n"
         f"Gene knockdown: {perturbation}\n\n"
         f"Source: {' '.join(source_genes)}\n\n"
-        f"Mean Global prediction: {' '.join(mean_global_genes)}\n\n"
-        "Target:"
+        f"Mean Global prediction: {' '.join(mean_global_genes)}\n"
+        "Target: "
     )
 
 

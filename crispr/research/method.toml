@@ -222,7 +222,7 @@ question = "when a gene is knocked down in colorectal cells, which transcription
 registered = "2026-12-02"
 model = "google/cellgemma-e4b (Google DeepMind, Gemma 4 E4B extended with ~20,000 human protein-coding gene tokens, Apache 2.0)"
 serving = "served via an OpenAI-compatible /v1/chat/completions gateway (e.g. CPU-quantized GGUF behind llama.cpp / llm-router, requiring no GPU on the crispr-research pod). Sent as one user message that the server wraps in exactly the Gemma 4 turn format of the model card, streamed, refused when the answer reports another model, never given a system prompt or thinking tags, and sampled greedily at temperature 0 for reproducible refereeing"
-prompt = "exact CellGemma Stage 1 prompt template: instruction preamble, CRISPR gene knockdown description (from optional kg_sentences.json when mounted, otherwise a canonical CRISPR knockdown description), Source (top-1000 baseline expressed genes from DepMap 24Q4 OmicsExpressionProteinCodingGenesTPMLogp1.csv for the requested colorectal context or cell line), Mean Global prediction (cohort mean top-1000 genes), and Target:"
+prompt = "exact CellGemma Stage 1 prompt template: instruction preamble, gene knockdown description (the gene's entry in the model card's kg_sentences.json, which pack.py pins and downloads, otherwise a canonical CRISPR knockdown description), Source (top-1000 baseline expressed genes from DepMap 24Q4 OmicsExpressionProteinCodingGenesTPMLogp1.csv for the requested colorectal context or cell line), Mean Global prediction (cohort mean top-1000 genes), then a single line break and 'Target: ' with its trailing space, as in the model card"
 readout = "Stage 1 ranked residual gene tokens (+GENE upregulated, -GENE downregulated), deduplicated in rank order into direction (-1, 0, +1), binary up/down/shifted/target_down flags, normalized prominence strength in [0, 1], signed_strength in [-1, 1], and residual gene counts"
 difference_from_kill = "shift predicts single-cell RNA-seq transcriptional response, not DepMap Chronos cell viability; transcriptional shift is not cell death and the two referees answer different biological questions"
 
@@ -230,7 +230,7 @@ difference_from_kill = "shift predicts single-cell RNA-seq transcriptional respo
 registered = "2026-12-02"
 structural = "verified in code: strict CellGemma prompt section ordering with no turn or thinking tags, deterministic residual token parser, and bounded metric checks"
 availability = "requires both DepMap 24Q4 baseline expression tables in pack.duckdb and a reachable chat endpoint advertising RESEARCH_CELLGEMMA_MODEL in /models; if either is absent, shift reports unavailable and degrades cleanly without blocking other fronts"
-measurement = "BUILT 2026-12-02 in shifts.toml: sixteen pinned readouts (eleven directional positives across MYC, KRAS, CTNNB1 and MDM2 knockdowns plus five non-colorectal/Achilles negative controls) grouped onto four knockdown targets so the full benchmark runs in four CellGemma completions and is cached per (pack, shifts.toml, endpoint, model) snapshot"
+measurement = "BUILT 2026-12-02 in shifts.toml: sixteen pinned readouts (eleven directional positives across MYC, KRAS, CTNNB1 and MDM2 knockdowns plus five non-colorectal/Achilles negative controls) grouped onto four knockdown targets so the full benchmark runs in four CellGemma completions and is cached per (pack, shifts.toml, kg_sentences.json, endpoint, model) snapshot"
 pass = "positive directional recall >= 0.60, sign accuracy among predicted positives >= 0.80, negative control false-positive rate <= 0.20, and net discrimination (positive recall minus control noise) >= 0.50"
 consequence = "when the hosted CellGemma checkpoint passes the shifts.toml measurement gate, shift is calibrated and earns bits; if the hosted checkpoint fails the gate, shift still seals and records verdicts at zero bits"
 
@@ -324,3 +324,9 @@ date = "2026-12-02"
 run = "shift moved from raw /v1/completions to streamed /v1/chat/completions"
 result = "llm-router answers 404 on /v1/completions and knows the model as cellgemma, so the hosted checkpoint was never reachable as registered. The prompt body is unchanged and goes out as one user message without turn tags, because the CellGemma server applies the model card's turn format itself. Answers are streamed under one total time limit, and the benchmark runs once at a time"
 finding = "llm-router sends unknown model names to Qwen without an error, so an answer that reports another model is refused rather than graded"
+
+[[history]]
+date = "2026-12-02"
+run = "shift prompt brought in line with the CellGemma model card"
+result = "the prompt ended in a blank line and 'Target:' where the model card uses one line break and 'Target: ', and kg_sentences.json was never on the evidence volume, so every target was described by the fallback sentence. pack.py now pins kg_sentences.json at model revision 6212145e0131d3744171739ea5232afc6aaa7c76 (Apache 2.0, md5 6d587c23056d1f0e5d2370044425cdb5) and downloads it when it is missing, without rebuilding the pack"
+finding = "the gene descriptions decide what the model is asked, so their fingerprint is now part of shift provenance and of the benchmark cache key"

@@ -105,7 +105,8 @@ def _status(
 def status() -> dict:
     extra = (
         f"{shift.service_url()}|{shift.model_name()}|"
-        f"{_stat_key(DEPTHS)}|{_stat_key(SHIFTS)}"
+        f"{_stat_key(DEPTHS)}|{_stat_key(SHIFTS)}|"
+        f"{_stat_key(shift.kg_path())}"
     )
     found = _status(
         int(time.monotonic() // BUCKET_SECONDS),

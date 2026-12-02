@@ -44,6 +44,7 @@ def provenance(kernel: str) -> dict:
         files["measurements"] = fingerprint(DEPTHS)
     elif kernel == "shift":
         files["dataset"] = fingerprint(kill.PACK)
+        files["knowledge"] = fingerprint(shift.kg_path())
         files["model"] = shift.model_name()
         files["measurements"] = fingerprint(SHIFTS)
     else:
