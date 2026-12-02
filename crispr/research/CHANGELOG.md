@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.8.1] - 2026-12-02
+
+### Bug Fixes
+
+- Dockerignore update
+
 ## [crispr-research-v0.8.0] - 2026-12-02
 
 ### Dependency Updates
