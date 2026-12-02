@@ -2,13 +2,21 @@ import json
 import logging
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import Lock
+
+import httpx
 
 log = logging.getLogger("crispr_research.later")
 
 REGISTRY = "https://clinicaltrials.gov/api/v2/studies"
 TIMEOUT = 20
 RESULTS_GRACE_YEARS = 1.0
+BATCH_FIELDS = (
+    "NCTId,BriefTitle,OverallStatus,HasResults,"
+    "PrimaryCompletionDate,CompletionDate"
+)
 FIELDS = (
     "has_results",
     "completed",
@@ -35,6 +43,17 @@ ACTIVE_FILTERS = (
     "ENROLLING_BY_INVITATION",
 )
 
+_CLIENT_LOCK = Lock()
+_CLIENT: httpx.Client | None = None
+
+
+def _client() -> httpx.Client:
+    global _CLIENT  # noqa: PLW0603
+    with _CLIENT_LOCK:
+        if _CLIENT is None or _CLIENT.is_closed:
+            _CLIENT = httpx.Client(timeout=TIMEOUT)
+        return _CLIENT
+
 
 @dataclass(frozen=True, slots=True)
 class Reading:
@@ -49,11 +68,50 @@ def fetch(nct: str) -> dict | None:
     url = f"{REGISTRY}/{urllib.parse.quote(nct)}?format=json"
 
     try:
-        with urllib.request.urlopen(url, timeout=TIMEOUT) as answer:
-            return json.load(answer)
+        answer = _client().get(url)
+        answer.raise_for_status()
+        payload = answer.json()
+        return payload if isinstance(payload, dict) else None
     except Exception as error:
         log.warning("registry fetch failed for %s: %s", nct, error)
         return None
+
+
+def fetch_many(ncts: Sequence[str]) -> dict[str, dict] | None:
+    unique = list(dict.fromkeys(code.strip().upper() for code in ncts if code))
+    if not unique:
+        return {}
+    query = urllib.parse.urlencode(
+        {
+            "filter.ids": ",".join(unique),
+            "fields": BATCH_FIELDS,
+            "pageSize": len(unique),
+            "format": "json",
+        }
+    )
+    try:
+        answer = _client().get(f"{REGISTRY}?{query}")
+        answer.raise_for_status()
+        payload = answer.json()
+    except Exception as error:
+        log.warning("registry batch fetch failed for %s: %s", unique, error)
+        return None
+
+    studies = payload.get("studies") if isinstance(payload, dict) else None
+    if not isinstance(studies, list):
+        return None
+
+    by_id: dict[str, dict] = {}
+    for study in studies:
+        if not isinstance(study, dict):
+            continue
+        ident = (study.get("protocolSection") or {}).get(
+            "identificationModule"
+        ) or {}
+        nct = str(ident.get("nctId", "")).strip().upper()
+        if nct:
+            by_id[nct] = study
+    return by_id
 
 
 def search(
@@ -109,9 +167,7 @@ def _years(date: str, today: str) -> float:
     return (year - now_year) + (month - now_month) / 12.0
 
 
-def reading(nct: str, today: str) -> Reading:
-    study = fetch(nct)
-
+def _parse_study(nct: str, study: dict | None, today: str) -> Reading:
     if study is None:
         return Reading({}, f"the registry did not answer for {nct}")
 
@@ -145,6 +201,26 @@ def reading(nct: str, today: str) -> Reading:
         status=status,
         date=when,
     )
+
+
+def reading(nct: str, today: str) -> Reading:
+    return _parse_study(nct, fetch(nct), today)
+
+
+def readings(ncts: Sequence[str], today: str) -> dict[str, Reading]:
+    unique = list(dict.fromkeys(code.strip().upper() for code in ncts if code))
+    if not unique:
+        return {}
+    batch = fetch_many(unique)
+    if batch is None:
+        return {
+            nct: Reading({}, f"the registry did not answer for {nct}")
+            for nct in unique
+        }
+    return {
+        nct: _parse_study(nct, batch.get(nct), today)
+        for nct in unique
+    }
 
 
 def probe(values: dict[str, object], today: str) -> Reading:

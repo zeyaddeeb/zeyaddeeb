@@ -3,7 +3,7 @@ question = "In colorectal cancer that has reached the peritoneum, which therapeu
 registered = "2026-10-21"
 subject = "colorectal adenocarcinoma with peritoneal metastasis"
 rule = "the agent may not assert anything it cannot state as a card: a kernel, a field that kernel reports, a direction, a threshold, and the probability it holds. The card is sealed (sha256 of its canonical form, with the time) before the kernel is run, and the verdict is permanent"
-referees = ["reach", "kill", "matter", "later"]
+referees = ["reach", "kill", "matter", "later", "shift"]
 proposer = "a small instruction-following model behind a local OpenAI-compatible gateway; it fills card slots and writes briefs, and it is never the judge of anything"
 honesty = "a refused card and an underpowered verdict are first-class outcomes and score zero; they are reported, never hidden"
 
@@ -127,17 +127,32 @@ release = "DepMap Public 24Q4"
 licence = "CC BY 4.0"
 citation = "DepMap, Broad Institute. DepMap 24Q4 Public. figshare+ 2024, doi:10.25452/figshare.plus.27993248.v1"
 fetched = "2026-10-21 by scripted download from figshare, each file checked against the md5 recorded in src/crispr_research/data/pack.py and refused on a mismatch"
-files = "Model.csv, CRISPRGeneEffect.csv, CRISPRInferredCommonEssentials.csv, AchillesNonessentialControls.csv"
-derived = "data/pack.duckdb, 23 MB: 96 colorectal lines, 1,116,758 gene effect scores over 17,916 genes and the 63 lines that carry a screen, plus the two control lists"
+files = "Model.csv, CRISPRGeneEffect.csv, CRISPRInferredCommonEssentials.csv, AchillesNonessentialControls.csv, OmicsSignatures.csv, OmicsSomaticMutationsMatrixHotspot.csv, OmicsSomaticMutationsMatrixDamaging.csv, OmicsExpressionProteinCodingGenesTPMLogp1.csv"
+derived = "data/pack.duckdb: 96 colorectal lines, 1,116,758 gene effect scores over 17,916 genes and the 63 lines that carry a screen, the two control lists, MSIScore/genomic signatures, hotspot and damaging somatic mutations plus the sequenced line list, and the top-1000 baseline protein-coding gene expression rankings per line and per cohort context"
 chosen = "24Q4 because it is the last release under CC BY with a scripted download, the same reasoning and the same release bedside pinned. Nothing later is taken, and the agent never accepts new terms on its own"
-deployed = "amended 2026-11-22: a deployed instance builds its own pack before the service starts, from the same md5-pinned figshare files, and deletes the downloads afterwards. The gene effect file is streamed to long form row by row, because reading it whole needed more memory than the pod has. Rebuilt this way it gives the same 96 lines, 1,116,758 scores, 17,916 genes and 63 screened lines, and the gate the same 0.9991. If the download fails the service still starts and kill reports itself unavailable"
+deployed = "amended 2026-12-02: a deployed instance builds its own pack before the service starts, from the same md5-pinned figshare files, streaming and deleting each large CSV in turn so peak disk stays under 600 MB inside the 2 GiB volume and peak memory stays under 512 MB. Up-to-date packs are kept untouched; older packs missing mutation, signature or expression tables are automatically rebuilt into a staging file and atomically swapped in on rollout, leaving the prior pack intact if downloads fail"
 
 [kill.strata]
-registered = "2026-10-21"
+registered = "2026-10-21; genotype strata added 2026-12-02 after counting DepMap 24Q4 colorectal coverage"
 all = "every colorectal line that carries a screen, 63 of them"
 primary = "the lines drawn from a primary tumour, 45 of them over 44 patients"
+kras_mut = "colorectal lines carrying a KRAS hotspot mutation in OmicsSomaticMutationsMatrixHotspot.csv (47 of 89 sequenced CRC models)"
+kras_wt = "sequenced colorectal lines without a KRAS hotspot mutation (42 of 89 sequenced CRC models)"
+braf_mut = "colorectal lines carrying a BRAF hotspot mutation (18 of 89 sequenced CRC models; replication stratum where screened patients < 20)"
+pik3ca_mut = "colorectal lines carrying a PIK3CA hotspot mutation (21 of 89 sequenced CRC models)"
+apc_mut = "colorectal lines carrying an APC hotspot or damaging mutation (34+ hotspot-mutated plus damaging LoF calls)"
+tp53_mut = "colorectal lines carrying a TP53 hotspot or damaging mutation (56+ hotspot-mutated plus damaging LoF calls)"
+msi_high = "colorectal lines with MSIScore >= 20 in OmicsSignatures.csv (24 of 89 scored CRC models; e.g. WRN selective dependency)"
+mss = "colorectal lines with MSIScore < 20 in OmicsSignatures.csv (65 of 89 scored CRC models)"
 peritoneal = "refused by preflight, see kill.secondary_refused"
-note = "genotype strata such as KRAS-mutant are not registered yet because they need the somatic mutation file, which has not been downloaded. Until then kill speaks about colorectal lines in general and cannot speak about the peritoneum at all, which is stated wherever its verdicts appear"
+excluded = "NRAS (0 hotspot CRC lines) and CTNNB1 (4 hotspot CRC lines) fall below the registered floor of 8 and are not registered"
+note = "every stratum enforces the preflight floor of 8 screened lines at query time; anything below 20 patients is a replication test rather than discovery. Kill still cannot speak about the peritoneum as a site"
+
+[kill.gene_set]
+registered = "2026-12-02"
+rule = "a kill probe may name either a single gene symbol or a comma-separated pre-declared gene set of 2 to 50 unique genes (canonicalized in sorted uppercase order). Any set containing a gene reserved for policy evaluation is refused before sealing"
+statistic = "for a gene set, kill computes per-line set-mean gene effects (reporting median, mean, strongest, weakest and share_essential across lines) and a one-sided Mann-Whitney U rank-enrichment test comparing the set's per-gene medians against all background genes in the same stratum (reporting enrichment AUROC in [0, 1], enrichment_p in [0, 1], and set_size)"
+single_gene_guard = "enrichment and enrichment_p are refused on single-gene probes so gene percentile ranks cannot masquerade as p-values (see score.alpha)"
 
 [kill.panel]
 measured = "2026-10-21, from Model.csv"
@@ -201,6 +216,23 @@ limit = "this validates the instrument, not the exposure. It says the rig can se
 rule = "a card names the kernels that apply to it, and standing requires every applicable kernel to pass. Kernels are not a conjunction over one claim unless the claim is the same claim in each"
 why = "reach is about what intraperitoneal delivery can touch, and MSK-CHORD's treatment timeline has no route, no surgery and no HIPEC, CRS or PIPAC: only an agent and an oral-or-topical flag. Floxuridine in that file is the hepatic arterial pump, which is liver-directed and a confounder for abdominal disease, not an intraperitoneal route"
 consequence = "a claim about intraperitoneal delivery cannot reach standing on this data, and the agent is told so when it proposes one, rather than finding out when it is scored"
+
+[shift]
+question = "when a gene is knocked down in colorectal cells, which transcriptional programs shift?"
+registered = "2026-12-02"
+model = "google/cellgemma-e4b (Google DeepMind, Gemma 4 E4B extended with ~20,000 human protein-coding gene tokens, Apache 2.0)"
+serving = "served via an OpenAI-compatible raw /v1/completions gateway (e.g. 4-bit CPU-quantized GGUF behind llama.cpp / llm-router, requiring no GPU on the crispr-research pod). Never sent through /v1/chat/completions, never given a system prompt or thinking tags, and sampled greedily at temperature 0 for reproducible refereeing"
+prompt = "exact CellGemma Stage 1 prompt template: instruction preamble, CRISPR gene knockdown description (from optional kg_sentences.json when mounted, otherwise a canonical CRISPR knockdown description), Source (top-1000 baseline expressed genes from DepMap 24Q4 OmicsExpressionProteinCodingGenesTPMLogp1.csv for the requested colorectal context or cell line), Mean Global prediction (cohort mean top-1000 genes), and Target:"
+readout = "Stage 1 ranked residual gene tokens (+GENE upregulated, -GENE downregulated), deduplicated in rank order into direction (-1, 0, +1), binary up/down/shifted/target_down flags, normalized prominence strength in [0, 1], signed_strength in [-1, 1], and residual gene counts"
+difference_from_kill = "shift predicts single-cell RNA-seq transcriptional response, not DepMap Chronos cell viability; transcriptional shift is not cell death and the two referees answer different biological questions"
+
+[shift.gate]
+registered = "2026-12-02"
+structural = "verified in code: strict CellGemma prompt section ordering with no chat wrapper or thinking tags, deterministic residual token parser, and bounded metric checks"
+availability = "requires both DepMap 24Q4 baseline expression tables in pack.duckdb and a reachable completions endpoint advertising RESEARCH_CELLGEMMA_MODEL in /models; if either is absent, shift reports unavailable and degrades cleanly without blocking other fronts"
+measurement = "BUILT 2026-12-02 in shifts.toml: sixteen pinned readouts (eleven directional positives across MYC, KRAS, CTNNB1 and MDM2 knockdowns plus five non-colorectal/Achilles negative controls) grouped onto four knockdown targets so the full benchmark runs in four CellGemma completions and is cached per (pack, shifts.toml, endpoint, model) snapshot"
+pass = "positive directional recall >= 0.60, sign accuracy among predicted positives >= 0.80, negative control false-positive rate <= 0.20, and net discrimination (positive recall minus control noise) >= 0.50"
+consequence = "when the hosted CellGemma checkpoint passes the shifts.toml measurement gate, shift is calibrated and earns bits; if the hosted checkpoint fails the gate, shift still seals and records verdicts at zero bits"
 
 [amendment]
 rule = "a sealed card is permanent. A verdict is append-only: it is versioned by the hash of the fitting method, and a correction is a new row that cites the old one, never an edit"
@@ -274,3 +306,15 @@ date = "2026-11-22"
 run = "codebase audit against pre-registered method and evaluation integrity"
 result = "matter was found querying raw course joined to sample rather than bedside's eligible and first_sample tables, violating start_after_sample and duplicating multi-sample patients; inspecting an unsettled later trial blocked sealing an open bet on it; has_results settled prematurely on completion before the reporting window; settled later bets left spread and covered uncomputed; free-text question leaked into both the reference forecaster and exact-match evaluation checks; tautological binary/bounded predicates passed compilation; episode reward averaged unpaid cards and desks did not restrict kernels to the active front; playbook revision fired on every episode (exhausting all 13 attainable trials by episode 14) on ~90%-negative unstratified genes while method-layer review was unwired"
 finding = "all of these were fixed in code: matter now queries eligible and first_sample; later filters active trials in search, allows inspecting unsettled trials before betting, treats SUSPENDED as non-terminal and UNKNOWN as ungraded, enforces a one-year reporting window for has_results, and records spread and covered on settlement; evidence.task excludes free-text question; cards refuses tautological predicates, booleans as numbers, and malformed NCT IDs; desks enforce front kernels and paid-only episode reward; tools are scoped per front and evaluation mode with a KV-cached reference preamble; held-out evaluations stratify essential and non-essential genes on a configurable revision cadence and wire Layer.METHOD review and revision"
+
+[[history]]
+date = "2026-12-02"
+run = "DepMap 24Q4 somatic mutations, MSI signatures, baseline expression, kill gene-set enrichment, and CellGemma shift referee added"
+result = "pack.py now pins four additional CC BY 4.0 DepMap 24Q4 files (OmicsSignatures.csv, OmicsSomaticMutationsMatrixHotspot.csv, OmicsSomaticMutationsMatrixDamaging.csv, OmicsExpressionProteinCodingGenesTPMLogp1.csv) and streams/deletes large CSVs one at a time to stay inside the 2 GiB volume. Kill adds genotype strata (kras_mut, kras_wt, braf_mut, pik3ca_mut, apc_mut, tp53_mut, msi_high, mss; excluding NRAS at 0 and CTNNB1 at 4) and comma-separated gene-set rank enrichment (enrichment, enrichment_p, set_size) with holdout checks across every gene in a set. CellGemma (google/cellgemma-e4b, Apache 2.0) is registered as the fifth referee, shift, calling raw /v1/completions so it can run CPU-quantized behind llama.cpp without a GPU while Qwen/Qwen3.5-4B remains the proposer"
+finding = "shift follows reach's ungated-model rule: it seals and records predicted transcriptional shifts once hosted, and earns zero bits until a measurement gate against open Perturb-seq or Tahoe-100M ground truth is built and passes"
+
+[[history]]
+date = "2026-12-02"
+run = "gate optimizations and shifts.toml measurement gate added"
+result = "later_gate now batches settled trials into a single ClinicalTrials.gov v2 filter.ids request behind an asymmetric TTL cache (300 s pass, 30 s fail) reused across availability, watch.settle and grading; kill_gate filters effect to control genes before grouping and pack.py orders effect by (gene, model) for zonemap pruning; availability keys on stat tuples, copies cached dicts, and runs network gates in parallel; depths.toml, shifts.toml, shift_checks and shift.expression_ready are cached; shifts.toml adds sixteen pinned perturbation benchmarks (eleven directional positives + five negative controls across four knockdown targets) cached once per (pack, shifts, endpoint, model)"
+finding = "shift now scores only when the hosted CellGemma checkpoint actually clears all four shifts.toml calibration criteria (recall >= 0.60, sign accuracy >= 0.80, control noise <= 0.20, discrimination >= 0.50), and falls back to zero-bit recording otherwise"

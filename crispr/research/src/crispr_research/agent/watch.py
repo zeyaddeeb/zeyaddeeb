@@ -20,6 +20,9 @@ def settle(agent) -> int:
         return 0
 
     settled = 0
+    day = today()
+    ncts = [code for code in (_trial(bet) for bet in bets) if code]
+    batched = later.readings(ncts, day) if len(set(ncts)) > 1 else None
 
     for bet in bets:
         nct = _trial(bet)
@@ -27,7 +30,11 @@ def settle(agent) -> int:
         if not nct:
             continue
 
-        found = later.reading(nct, today())
+        found = (
+            batched[nct]
+            if batched is not None and nct in batched
+            else later.reading(nct, day)
+        )
 
         if not later.settled(bet["field"], found):
             continue

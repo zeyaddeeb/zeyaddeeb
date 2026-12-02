@@ -23,16 +23,20 @@ function standing(capability: Capability | undefined): string {
 	return capability.scores ? "pays" : "checks, never pays";
 }
 
+const BINARY_SHIFT = new Set(["up", "down", "shifted", "target_down"]);
+
 function found(card: Card): string {
 	if (card.verdict !== "held" && card.verdict !== "broken")
 		return VERDICT[card.verdict] ?? card.verdict;
 
-	const value =
-		card.kernel === "later"
-			? card.observed >= 1
-				? "yes"
-				: "no"
-			: `${card.observed.toFixed(3)}${card.unit ? ` ${card.unit}` : ""}`;
+	const isBinary =
+		card.kernel === "later" ||
+		(card.kernel === "shift" && BINARY_SHIFT.has(card.field));
+	const value = isBinary
+		? card.observed >= 1
+			? "yes"
+			: "no"
+		: `${card.observed.toFixed(3)}${card.unit ? ` ${card.unit}` : ""}`;
 
 	return `${value} · ${VERDICT[card.verdict]}`;
 }
@@ -44,7 +48,7 @@ function bits(card: Card): string {
 }
 
 function refereeing(capabilities: Record<string, Capability>): string[] {
-	const { kill, matter, later } = capabilities;
+	const { kill, matter, later, shift } = capabilities;
 	const lines = [
 		"Reach reproduces a published model, which proves the code and not the physics, so it can refuse a claim but never pays.",
 	];
@@ -52,7 +56,7 @@ function refereeing(capabilities: Record<string, Capability>): string[] {
 	if (kill)
 		lines.push(
 			kill.available && kill.scores
-				? `Kill pays because it separates ${KILL_GATE.essentials} genes every cell needs from ${KILL_GATE.controls} that none do, at ${KILL_GATE.auroc} across ${KILL_GATE.lines} colorectal lines.`
+				? `Kill pays because it separates ${KILL_GATE.essentials} genes every cell needs from ${KILL_GATE.controls} that none do, at ${KILL_GATE.auroc} across ${KILL_GATE.lines} colorectal lines, with genotype strata and rank-enriched gene sets.`
 				: "Kill's DepMap data is not loaded on this server, so it referees nothing here yet.",
 		);
 
@@ -68,6 +72,15 @@ function refereeing(capabilities: Record<string, Capability>): string[] {
 			later.available
 				? "Later takes only bets on trials that have not reported. Each stays open, scoring nothing, until the registry settles it, sometimes years later."
 				: "Later cannot reach the trial registry right now.",
+		);
+
+	if (shift)
+		lines.push(
+			shift.available && shift.scores
+				? "Shift pays because the hosted CellGemma (google/cellgemma-e4b) checkpoint cleared the pinned colorectal perturbation benchmark on directional positives and negative controls."
+				: shift.available
+					? "Shift queries CellGemma (google/cellgemma-e4b) from DepMap colorectal baseline expression for predicted transcriptional shifts, but the hosted checkpoint has not cleared the perturbation benchmark gate, so it seals verdicts and never pays."
+					: "Shift waits for DepMap baseline expression and a CellGemma completions model on the router.",
 		);
 
 	return lines;
@@ -176,7 +189,7 @@ export function Ledger({
 				</p>
 			</Block>
 
-			<Block title="The four referees">
+			<Block title="The five referees">
 				<table className="rs-table">
 					<thead>
 						<tr>

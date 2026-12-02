@@ -6,8 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import cards
-from .config import DEPTHS, METHOD
-from .kernels import kill, matter
+from .config import DEPTHS, METHOD, SHIFTS
+from .kernels import kill, matter, shift
 
 
 def digest(value: object) -> str:
@@ -42,6 +42,10 @@ def provenance(kernel: str) -> dict:
         )
     elif kernel == "reach":
         files["measurements"] = fingerprint(DEPTHS)
+    elif kernel == "shift":
+        files["dataset"] = fingerprint(kill.PACK)
+        files["model"] = shift.model_name()
+        files["measurements"] = fingerprint(SHIFTS)
     else:
         files["dataset"] = "ClinicalTrials.gov API v2"
     return files
@@ -64,6 +68,10 @@ def reserved(gene: str) -> bool:
     return (
         int(digest(["dependency-holdout-v1", gene.upper()])[:8], 16) % 5 == 0
     )
+
+
+def reserved_any(gene_spec: str) -> bool:
+    return any(reserved(gene) for gene in kill.parse_genes(gene_spec))
 
 
 def task(card: cards.Card) -> dict:

@@ -10,8 +10,14 @@ The image contains the method and measurement inventory, not research datasets.
 The deployment keeps the ledger at `/data/research.duckdb`. Populate the existing
 PVC's `evidence/` directory with:
 
-- `pack.duckdb`: the dependency pack, prepared from the pinned sources in
-  `src/crispr_research/data/pack.py`.
+- `pack.duckdb`: the dependency pack, prepared from the pinned DepMap 24Q4
+  sources in `src/crispr_research/data/pack.py` (CRISPR gene effects, control
+  lists, somatic hotspot/damaging mutations, MSI signatures, and top-1,000
+  colorectal baseline gene expression rankings). The Kubernetes `prepare` init
+  container (`crispr-research pack --optional`) skips up-to-date packs and
+  automatically upgrades older packs missing the new tables via an atomic swap
+  (keeping the prior pack intact if downloads fail). Pass `--rebuild` to force
+  a full rebuild manually.
 - `bedside.duckdb`: the existing patient analysis database.
 - `chord/data_clinical_patient.txt`: the cohort metadata used by the patient gate.
 
@@ -20,6 +26,21 @@ The corresponding settings are `RESEARCH_DATA`, `RESEARCH_BEDSIDE`, and
 setting Helm `evidence.existingClaim`; its root must contain those same files.
 Do not replace open database files in place: provision a new snapshot and restart
 the service. No data download or cluster change happens automatically.
+
+### CellGemma perturbation referee (`shift`)
+
+`shift` calls `google/cellgemma-e4b` (Apache 2.0) over an OpenAI-compatible raw
+`/v1/completions` gateway (`RESEARCH_CELLGEMMA_URL`, defaulting to
+`RESEARCH_AGENT_LLM_URL`, and `RESEARCH_CELLGEMMA_MODEL`, defaulting to
+`google/cellgemma-e4b`). No GPU is required on this service: you can serve a
+quantized GGUF via CPU `llama.cpp` behind `llm-router` while keeping
+`Qwen/Qwen3.5-4B` as the proposer. Optional settings are
+`RESEARCH_CELLGEMMA_MAX_TOKENS` (default `512`), `RESEARCH_CELLGEMMA_TIMEOUT`
+(default `180`), `RESEARCH_CELLGEMMA_TEMPERATURE` (default `0.0`), and
+`RESEARCH_CELLGEMMA_KG` (path to `kg_sentences.json`). `shift` degrades cleanly
+when unserved or missing baseline expression, and runs the 16-row `shifts.toml`
+perturbation benchmark (4 completions, cached per pack/model/benchmark snapshot)
+to decide whether the hosted checkpoint is calibrated enough to score.
 
 This service and `bedside` require DuckDB 2. Upgrade both before sharing newly
 created database files: DuckDB 1.x cannot read the default 2.0 storage format.

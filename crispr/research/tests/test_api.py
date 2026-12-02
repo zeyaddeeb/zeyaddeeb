@@ -36,8 +36,8 @@ def test_health_answers(client: TestClient):
 def test_about_names_the_referees_and_which_are_built(client: TestClient):
     found = client.get("/about").json()
 
-    assert found["referees"] == ["reach", "kill", "matter", "later"]
-    assert len(found["built"]) == 4
+    assert found["referees"] == ["reach", "kill", "matter", "later", "shift"]
+    assert len(found["built"]) == 5
     assert sorted(found["built"]) == sorted(found["referees"])
     assert len(found["method"]) == 12
 

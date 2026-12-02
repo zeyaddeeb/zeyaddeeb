@@ -4,7 +4,7 @@ version = "0.2.1"
 edition = "2021"
 
 [dependencies]
-anyhow = "1.0"
+anyhow = "1.0.105"
 axum = "0.8"
 rustsat = { version = "0.7.5", default-features = false }
 rustsat-cadical = "0.7.5"

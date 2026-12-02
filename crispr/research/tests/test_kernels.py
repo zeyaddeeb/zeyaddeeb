@@ -323,3 +323,139 @@ def test_later_search_filters_active_trials_by_default(monkeypatch):
     monkeypatch.setattr(later.urllib.request, "urlopen", fake_open)
     later.search("colorectal cancer", 5)
     assert "filter.overallStatus=RECRUITING" in urls[0]
+
+
+def _build_rich_kill_pack(tmp_path):
+    pack_path = tmp_path / "pack.duckdb"
+    conn = duckdb.connect(str(pack_path))
+    conn.execute(
+        "create table line (model varchar, patient varchar, panel varchar)"
+    )
+    conn.execute(
+        "create table effect (model varchar, gene varchar, score double)"
+    )
+    conn.execute("create table essential (gene varchar)")
+    conn.execute("create table nonessential (gene varchar)")
+    conn.execute("create table sequenced (model varchar)")
+    conn.execute(
+        "create table mutation ("
+        "model varchar, gene varchar, hotspot integer, damaging integer)"
+    )
+    conn.execute(
+        "create table signature ("
+        "model varchar, msi_score double, ploidy double, "
+        "wgd double, cin double)"
+    )
+
+    for idx in range(20):
+        model = f"M{idx}"
+        patient = f"P{idx}"
+        kras = idx < 10
+        msi = idx >= 10
+        conn.execute(
+            "insert into line values (?, ?, 'primary')", [model, patient]
+        )
+        conn.execute("insert into sequenced values (?)", [model])
+        if kras:
+            conn.execute(
+                "insert into mutation values (?, 'KRAS', 1, 0)", [model]
+            )
+            conn.execute(
+                "insert into mutation values (?, 'APC', 0, 1)", [model]
+            )
+        conn.execute(
+            "insert into signature values (?, ?, 2.0, 0.0, 0.1)",
+            [model, 30.0 if msi else 2.0],
+        )
+        conn.execute(
+            "insert into effect values "
+            "(?, 'KRAS', ?), (?, 'MAPK1', ?), (?, 'WRN', ?), "
+            "(?, 'BG1', 0.1), (?, 'BG2', 0.2), (?, 'BG3', 0.3), "
+            "(?, 'BG4', 0.4), (?, 'BG5', 0.5), (?, 'BG6', 0.6)",
+            [
+                model,
+                -1.1 if kras else 0.0,
+                model,
+                -0.9 if kras else -0.1,
+                model,
+                -1.0 if msi else 0.0,
+                model,
+                model,
+                model,
+                model,
+                model,
+                model,
+            ],
+        )
+    conn.execute("insert into essential values ('RPL3')")
+    conn.execute("insert into nonessential values ('BG1')")
+    conn.close()
+    return pack_path
+
+
+def test_kill_genotype_strata_and_gene_set_enrichment(tmp_path, monkeypatch):
+    pack_path = _build_rich_kill_pack(tmp_path)
+    monkeypatch.setattr(kill, "PACK", pack_path)
+
+    kras_mut = kill.reading("KRAS", "kras_mut")
+    kras_wt = kill.reading("KRAS", "kras_wt")
+    assert kras_mut.ungraded is None
+    assert kras_wt.ungraded is None
+    assert kras_mut.fields["median"] == pytest.approx(-1.1)
+    assert kras_wt.fields["median"] == pytest.approx(0.0)
+    assert kras_mut.fields["lines"] == 10.0
+
+    wrn_msi = kill.reading("WRN", "msi_high")
+    wrn_mss = kill.reading("WRN", "mss")
+    assert wrn_msi.fields["median"] == pytest.approx(-1.0)
+    assert wrn_mss.fields["median"] == pytest.approx(0.0)
+
+    apc = kill.reading("KRAS", "apc_mut")
+    assert apc.ungraded is None
+    assert apc.fields["lines"] == 10.0
+
+    thin = kill.reading("KRAS", "braf_mut")
+    assert thin.ungraded is not None
+
+    gene_set = kill.reading("KRAS,MAPK1", "kras_mut")
+    assert gene_set.ungraded is None
+    assert gene_set.fields["set_size"] == 2.0
+    assert gene_set.fields["median"] == pytest.approx(-1.0)
+    assert gene_set.fields["enrichment"] == pytest.approx(1.0)
+    assert gene_set.fields["enrichment_p"] < 0.05
+
+    summary = kill.strata_summary()
+    assert summary["kras_mut"]["available"] is True
+    assert summary["braf_mut"]["available"] is False
+
+
+def test_kill_genotype_strata_degrade_cleanly_on_legacy_pack(
+    tmp_path, monkeypatch
+):
+    pack_path = tmp_path / "legacy.duckdb"
+    conn = duckdb.connect(str(pack_path))
+    conn.execute(
+        "create table line (model varchar, patient varchar, panel varchar)"
+    )
+    conn.execute(
+        "create table effect (model varchar, gene varchar, score double)"
+    )
+    conn.execute("create table essential (gene varchar)")
+    conn.execute("create table nonessential (gene varchar)")
+    for idx in range(10):
+        conn.execute(
+            "insert into line values (?, ?, 'primary')", [f"M{idx}", f"P{idx}"]
+        )
+        conn.execute(
+            "insert into effect values (?, 'KRAS', -0.9)", [f"M{idx}"]
+        )
+    conn.close()
+    monkeypatch.setattr(kill, "PACK", pack_path)
+
+    assert kill.reading("KRAS", "all").ungraded is None
+    mut = kill.reading("KRAS", "kras_mut")
+    assert mut.ungraded is not None
+    assert "rebuilding" in mut.ungraded
+    msi = kill.reading("KRAS", "msi_high")
+    assert msi.ungraded is not None
+    assert "rebuilding" in msi.ungraded

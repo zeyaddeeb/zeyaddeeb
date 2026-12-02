@@ -80,9 +80,7 @@ export function ResearchLab() {
 		<div className="rs" data-steady={found.steady}>
 			<div className="rs-screen">
 				<header className="rs-head">
-					<p className="rs-eyebrow">
-						Four referees. One of them is arithmetic.
-					</p>
+					<p className="rs-eyebrow">Five referees. Two of them are models.</p>
 					<h2 className="rs-call">
 						<ReservedText
 							text={call(found.coreMm, found.touched)}

@@ -35,13 +35,14 @@ RUN groupadd --gid 1000 app \
 WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
-COPY method.toml depths.toml /app/
+COPY method.toml depths.toml shifts.toml /app/
 
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     RESEARCH_METHOD=/app/method.toml \
     RESEARCH_DEPTHS=/app/depths.toml \
+    RESEARCH_SHIFTS=/app/shifts.toml \
     UVICORN_HOST=0.0.0.0 \
     UVICORN_PORT=3007
 

@@ -257,6 +257,30 @@ async def test_holdout_cannot_be_read_through_either_tool(monkeypatch):
     assert not result.ok
     assert "reserved" in result.summary
 
+    mixed_set = {
+        "kernel": "kill",
+        "question": "Can a gene set sneak past the reserved holdout?",
+        "probe": {
+            "gene": f"KRAS,{task['probe']['gene']}",
+            "stratum": "all",
+        },
+        "field": "enrichment",
+        "op": ">",
+        "value": 0.5,
+        "chance": 0.6,
+        "low": 0.4,
+        "high": 0.9,
+    }
+    sneaky_inspect = await work.handle(
+        call("inspect", {"kernel": "kill", "probe": mixed_set["probe"]})
+    )
+    assert not sneaky_inspect.ok
+    assert "reserved" in sneaky_inspect.summary
+
+    sneaky_probe = await probe(agent, mixed_set)
+    assert not sneaky_probe.ok
+    assert "reserved" in sneaky_probe.summary
+
 
 @pytest.mark.asyncio
 async def test_completed_trials_never_reuse_cases_and_shrink_the_threshold(

@@ -301,3 +301,64 @@ def test_validate_probe_allows_exploratory_low_bath():
     raw = whole()["probe"] | {"concentration": 1e-4}
     found = cards.validate_probe("reach", raw)
     assert found["concentration"] == 1e-4
+
+
+def test_kill_gene_set_canonicalizes_and_guards_single_gene_enrichment():
+    first = cards.compile_card(
+        {
+            "kernel": "kill",
+            "question": "Is the MAPK pair enriched in KRAS-mutant lines?",
+            "probe": {"gene": "mapk1, kras", "stratum": "kras_mut"},
+            "field": "enrichment",
+            "op": ">",
+            "value": 0.75,
+            "chance": 0.7,
+            "low": 0.6,
+            "high": 0.95,
+        }
+    )
+    second = cards.compile_card(
+        {
+            "kernel": "kill",
+            "question": "Is the MAPK pair enriched in KRAS-mutant lines?",
+            "probe": {"gene": "KRAS,MAPK1", "stratum": "kras_mut"},
+            "field": "enrichment",
+            "op": ">",
+            "value": 0.75,
+            "chance": 0.7,
+            "low": 0.6,
+            "high": 0.95,
+        }
+    )
+    assert first.probe["gene"] == "KRAS,MAPK1"
+    assert cards.seal(first) == cards.seal(second)
+
+    with pytest.raises(cards.Refused, match="at least two"):
+        cards.compile_card(
+            {
+                "kernel": "kill",
+                "question": "Single-gene enrichment must be refused?",
+                "probe": {"gene": "KRAS", "stratum": "all"},
+                "field": "enrichment_p",
+                "op": "<",
+                "value": 0.05,
+                "chance": 0.5,
+                "low": 0.0,
+                "high": 0.1,
+            }
+        )
+
+    with pytest.raises(cards.Refused, match="once in a gene set"):
+        cards.compile_card(
+            {
+                "kernel": "kill",
+                "question": "Duplicate genes in a set must be refused?",
+                "probe": {"gene": "KRAS,KRAS", "stratum": "all"},
+                "field": "enrichment",
+                "op": ">",
+                "value": 0.5,
+                "chance": 0.5,
+                "low": 0.4,
+                "high": 0.8,
+            }
+        )

@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 
 from .. import cards, evidence, referee
-from ..kernels import gate, kill, later, matter, reach
+from ..kernels import gate, kill, later, matter, reach, shift
 from ..live import now
 from . import fronts, prompts
 from .llm import Ask, Call
@@ -309,7 +309,7 @@ class Desk:
             ):
                 allowed = ", ".join(self.front.kernels)
                 return f"This front uses {allowed}, not {card.kernel}."
-            if card.kernel == "kill" and evidence.reserved(
+            if card.kernel == "kill" and evidence.reserved_any(
                 str(card.probe["gene"])
             ):
                 return "This gene is reserved for evaluation; choose another."
@@ -342,8 +342,12 @@ class Desk:
                 for g in sorted(kill.genes())
                 if query in g and not evidence.reserved(g)
             ][:40]
+            data["strata"] = kill.strata_summary()
         if kernel == "matter" and matter.ready():
             data["classes"] = matter.classes()
+        if kernel == "shift":
+            data["model"] = shift.model_name()
+            data["contexts"] = list(shift.contexts())[:40]
         return Done(True, "Available evidence and provenance.", data)
 
     async def _inspect_probe(self, kernel: str, given: object) -> Done:
@@ -351,7 +355,7 @@ class Desk:
             probe = cards.validate_probe(kernel, given)
         except cards.Refused as error:
             return refused(str(error))
-        if kernel == "kill" and evidence.reserved(str(probe["gene"])):
+        if kernel == "kill" and evidence.reserved_any(str(probe["gene"])):
             return refused(
                 "This gene is reserved for evaluation; choose another."
             )
@@ -585,6 +589,11 @@ def _run_probe(
 
         return seen.fields, seen.ungraded
 
+    if kernel == "shift":
+        moved = shift.probe(probe)
+
+        return moved.fields, moved.ungraded
+
     found = kill.probe(probe)
 
     return found.fields, found.ungraded
@@ -642,13 +651,21 @@ def _unsettled(
 
 
 def _reading(card: cards.Card, fields: dict[str, float]) -> str:
-    if card.kernel != "reach":
-        return ""
+    if card.kernel == "reach":
+        radius = fields["depth_mm"] + fields["core_mm"]
 
-    radius = fields["depth_mm"] + fields["core_mm"]
+        return (
+            f"The drug kills to {fields['depth_mm']:.3f} mm below the surface "
+            f"and never reaches the inner {fields['core_mm']:.3f} mm of a "
+            f"{radius:.3g} mm radius."
+        )
 
-    return (
-        f"The drug kills to {fields['depth_mm']:.3f} mm below the surface "
-        f"and never reaches the inner {fields['core_mm']:.3f} mm of a "
-        f"{radius:.3g} mm radius."
-    )
+    if card.kernel == "shift":
+        up = int(fields.get("up_count", 0))
+        down = int(fields.get("down_count", 0))
+        return (
+            f"CellGemma predicted {up} upregulated and {down} downregulated "
+            "residual genes."
+        )
+
+    return ""

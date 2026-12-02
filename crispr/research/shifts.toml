@@ -1,0 +1,165 @@
+[meta]
+purpose = "pinned primary perturbation-response benchmarks and negative controls for calibrating the CellGemma shift referee in colorectal adenocarcinoma"
+built = "2026-12-02"
+design = "sixteen readouts (eleven directional positives across MYC, KRAS, CTNNB1 and MDM2 knockdowns plus five negative controls) grouped onto four knockdown targets so the full measurement gate completes in four model calls and is cached once per pack, benchmark and model version"
+pass = "positive directional recall >= 0.60, sign accuracy among predicted positives >= 0.80, negative control false-positive rate <= 0.20, and net discrimination (positive recall minus control noise) >= 0.50"
+
+[[row]]
+target = "MYC"
+readout = "CDKN1A"
+context = "colorectal"
+expected = 1
+kind = "positive"
+pathway = "MYC-p21 cell-cycle arrest"
+source = "Seoane et al., Nature 2002;419:729-734; Zeller et al., Genome Biol 2003, doi:10.1186/gb-2003-4-10-r69"
+why = "MYC represses CDKN1A (p21) transcription; MYC depletion derepresses and upregulates CDKN1A"
+
+[[row]]
+target = "MYC"
+readout = "ODC1"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "MYC polyamine biosynthesis"
+source = "Zeller et al., Genome Biol 2003, doi:10.1186/gb-2003-4-10-r69"
+why = "ODC1 is a direct transcriptional activation target of MYC and falls on MYC knockdown"
+
+[[row]]
+target = "MYC"
+readout = "LDHA"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "MYC glycolysis"
+source = "Zeller et al., Genome Biol 2003, doi:10.1186/gb-2003-4-10-r69"
+why = "LDHA is a direct MYC metabolic target and falls on MYC knockdown"
+
+[[row]]
+target = "MYC"
+readout = "MYC"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "on-target CRISPR knockdown"
+source = "Replogle et al., Cell 2022;185:2559-2575, doi:10.1016/j.cell.2022.05.013"
+why = "on-target knockdown reduces the perturbed target transcript itself"
+
+[[row]]
+target = "MYC"
+readout = "ABCG8"
+context = "colorectal"
+expected = 0
+kind = "control"
+pathway = "negative control (Achilles nonessential)"
+source = "DepMap 24Q4 AchillesNonessentialControls.csv, doi:10.25452/figshare.plus.27993248.v1"
+why = "hepatobiliary sterol transporter not driven by MYC in colorectal lines; should not shift"
+
+[[row]]
+target = "MYC"
+readout = "HBB"
+context = "colorectal"
+expected = 0
+kind = "control"
+pathway = "negative control (erythroid lineage)"
+source = "lineage-restricted non-colorectal control"
+why = "beta-globin is erythroid-specific and should not appear as a MYC knockdown residual in colorectal cells"
+
+[[row]]
+target = "KRAS"
+readout = "DUSP6"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "RAS-MAPK feedback (MPAS core)"
+source = "Wagle/Luen MPAS signature, Cancer Discov 2018, doi:10.1158/2159-8290.CD-17-0999"
+why = "DUSP6 is an immediate ERK feedback phosphatase suppressed by KRAS/MAPK inhibition in colorectal cells"
+
+[[row]]
+target = "KRAS"
+readout = "ETV4"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "RAS-MAPK ETS transcription (MPAS core)"
+source = "Wagle/Luen MPAS signature, Cancer Discov 2018, doi:10.1158/2159-8290.CD-17-0999"
+why = "ETV4 is a canonical ERK-driven ETS transcription factor downregulated upon KRAS suppression"
+
+[[row]]
+target = "KRAS"
+readout = "SPRY4"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "RAS-MAPK feedback (MPAS core)"
+source = "Wagle/Luen MPAS signature, Cancer Discov 2018, doi:10.1158/2159-8290.CD-17-0999"
+why = "SPRY4 is a canonical RTK/MAPK feedback target downregulated upon KRAS/ERK suppression"
+
+[[row]]
+target = "KRAS"
+readout = "ALB"
+context = "colorectal"
+expected = 0
+kind = "control"
+pathway = "negative control (hepatocyte lineage)"
+source = "lineage-restricted non-colorectal control"
+why = "serum albumin is hepatocyte-restricted and should not shift upon KRAS knockdown in colorectal cells"
+
+[[row]]
+target = "CTNNB1"
+readout = "AXIN2"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "Wnt/beta-catenin direct target"
+source = "Watanabe et al., PLoS ONE 2014, doi:10.1371/journal.pone.0092317 (PMID 24647367)"
+why = "AXIN2 is the canonical direct beta-catenin/TCF transcriptional target in colorectal cancer"
+
+[[row]]
+target = "CTNNB1"
+readout = "MYC"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "Wnt/beta-catenin direct target"
+source = "Watanabe et al., PLoS ONE 2014, doi:10.1371/journal.pone.0092317 (PMID 24647367)"
+why = "MYC is directly activated by beta-catenin/TCF in colorectal cancer and falls on CTNNB1 knockdown"
+
+[[row]]
+target = "CTNNB1"
+readout = "INS"
+context = "colorectal"
+expected = 0
+kind = "control"
+pathway = "negative control (pancreatic beta-cell lineage)"
+source = "lineage-restricted non-colorectal control"
+why = "insulin is beta-cell-restricted and should not shift upon CTNNB1 knockdown in colorectal cells"
+
+[[row]]
+target = "MDM2"
+readout = "CDKN1A"
+context = "colorectal"
+expected = 1
+kind = "positive"
+pathway = "p53-MDM2 feedback axis"
+source = "Miranda et al., Cancer Sci 2019, doi:10.1111/cas.13893 (PMC6361612)"
+why = "MDM2 depletion stabilizes wild-type p53 and upregulates its direct target CDKN1A (p21)"
+
+[[row]]
+target = "MDM2"
+readout = "MDM2"
+context = "colorectal"
+expected = -1
+kind = "positive"
+pathway = "on-target CRISPR knockdown"
+source = "Replogle et al., Cell 2022;185:2559-2575, doi:10.1016/j.cell.2022.05.013"
+why = "on-target knockdown reduces the perturbed MDM2 transcript"
+
+[[row]]
+target = "MDM2"
+readout = "MYH7"
+context = "colorectal"
+expected = 0
+kind = "control"
+pathway = "negative control (cardiac muscle lineage)"
+source = "lineage-restricted non-colorectal control"
+why = "cardiac beta-myosin heavy chain is muscle-restricted and should not shift in colorectal cells"

@@ -4,24 +4,27 @@ import re
 from dataclasses import asdict, dataclass
 from math import isfinite
 
-from .kernels import kill, later, matter, reach
+from .kernels import kill, later, matter, reach, shift
 
 NCT = re.compile(r"^NCT\d{8}$")
+SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,31}$")
 
 OPS = ("<", "<=", ">", ">=", "=")
-KERNELS = ("reach", "kill", "matter", "later")
-BUILT = ("reach", "kill", "later", "matter")
+KERNELS = ("reach", "kill", "matter", "later", "shift")
+BUILT = ("reach", "kill", "later", "matter", "shift")
 FIELDS: dict[str, tuple[str, ...]] = {
     "reach": reach.FIELDS,
     "kill": kill.FIELDS,
     "later": later.FIELDS,
     "matter": matter.FIELDS,
+    "shift": shift.FIELDS,
 }
 PROBES: dict[str, dict[str, str]] = {
     "reach": dict.fromkeys(reach.PROBE, "number"),
     "kill": {"gene": "text", "stratum": "text"},
     "later": {"trial": "text"},
     "matter": {"klass": "text", "split": "text"},
+    "shift": {"target": "text", "readout": "text", "context": "text"},
 }
 CHOICES: dict[str, dict[str, tuple[str, ...]]] = {
     "kill": {"stratum": kill.STRATA},
@@ -53,6 +56,9 @@ WORDS: dict[str, dict[str, str]] = {
         "weakest": "weakest effect",
         "rank": "rank among genes",
         "common": "common essential",
+        "enrichment": "gene-set enrichment",
+        "enrichment_p": "enrichment p-value",
+        "set_size": "genes in set",
     },
     "later": {
         "has_results": "results posted",
@@ -71,6 +77,18 @@ WORDS: dict[str, dict[str, str]] = {
         "p": "p-value",
         "patients": "patients",
     },
+    "shift": {
+        "direction": "shift direction",
+        "up": "upregulated",
+        "down": "downregulated",
+        "shifted": "transcriptional shift",
+        "strength": "residual rank strength",
+        "signed_strength": "signed shift strength",
+        "target_down": "on-target knockdown",
+        "up_count": "upregulated genes",
+        "down_count": "downregulated genes",
+        "total_shifted": "shifted genes",
+    },
 }
 UNITS: dict[str, dict[str, str]] = {
     "reach": {"lambda_mm": "mm", "depth_mm": "mm", "core_mm": "mm"},
@@ -81,6 +99,7 @@ BINARY: dict[str, tuple[str, ...]] = {
     "reach": ("steady",),
     "kill": ("common",),
     "later": ("has_results", "completed", "stopped", "recruiting", "known"),
+    "shift": shift.BINARY,
 }
 SIGNS = {"<": "<", "<=": "≤", ">": ">", ">=": "≥", "=": "="}
 
@@ -155,14 +174,25 @@ def _context(kernel: str, probe: dict) -> str:
                 )
             return " · ".join(part for part in parts if part)
         case "kill":
-            gene = probe.get("gene", "?")
-            return f"{gene} · {probe.get('stratum', '?')} lines"
+            raw_gene = str(probe.get("gene", "?"))
+            parts = kill.parse_genes(raw_gene)
+            shown = (
+                f"{', '.join(parts[:3])} (+{len(parts) - 3})"
+                if len(parts) > 4
+                else raw_gene
+            )
+            return f"{shown} · {probe.get('stratum', '?')} lines"
         case "later":
             return str(probe.get("trial", "?"))
         case "matter":
             return (
                 f"{probe.get('klass', '?')} · split by "
                 f"{probe.get('split', '?')}"
+            )
+        case "shift":
+            return (
+                f"knockdown {probe.get('target', '?')} -> "
+                f"{probe.get('readout', '?')} · {probe.get('context', '?')}"
             )
         case _:
             return ""
@@ -284,6 +314,16 @@ def compile_card(raw: dict) -> Card:
             "referee runs. Both are in mol/m3; check the units."
         )
 
+    if (
+        kernel == "kill"
+        and field in kill.SET_ONLY_FIELDS
+        and len(kill.parse_genes(str(probe["gene"]))) < 2
+    ):
+        raise Refused(
+            f"{field} requires a gene set of at least two comma-separated "
+            "genes; single-gene ranks are descriptive only."
+        )
+
     _check_nontrivial(kernel, field, op, value, probe)
 
     return Card(
@@ -336,6 +376,9 @@ FIELD_BOUNDS: dict[
     ("kill", "rank"): (0.0, 1.0, False),
     ("kill", "lines"): (0.0, None, True),
     ("kill", "patients"): (0.0, None, True),
+    ("kill", "enrichment"): (0.0, 1.0, False),
+    ("kill", "enrichment_p"): (0.0, 1.0, False),
+    ("kill", "set_size"): (1.0, None, False),
     ("matter", "p"): (0.0, 1.0, False),
     ("matter", "exposed_courses"): (0.0, None, True),
     ("matter", "plain_courses"): (0.0, None, True),
@@ -343,6 +386,12 @@ FIELD_BOUNDS: dict[
     ("matter", "plain_days"): (0.0, None, True),
     ("matter", "ratio"): (0.0, None, True),
     ("matter", "patients"): (0.0, None, True),
+    ("shift", "direction"): (-1.0, 1.0, False),
+    ("shift", "strength"): (0.0, 1.0, False),
+    ("shift", "signed_strength"): (-1.0, 1.0, False),
+    ("shift", "up_count"): (0.0, None, False),
+    ("shift", "down_count"): (0.0, None, False),
+    ("shift", "total_shifted"): (0.0, None, False),
 }
 
 
@@ -443,12 +492,45 @@ def validate_probe(kernel: str, given: object) -> dict[str, object]:
     return found
 
 
+def _kill_gene_spec(raw: str) -> str:
+    pieces = [part.strip().upper() for part in raw.split(",")]
+    if not pieces or any(not piece for piece in pieces):
+        raise Refused("Give a gene symbol or comma-separated gene set.")
+    if len(pieces) > kill.MAX_SET:
+        raise Refused(f"Keep a gene set at or under {kill.MAX_SET} genes.")
+    if len(set(pieces)) != len(pieces):
+        raise Refused("List each gene once in a gene set.")
+    for piece in pieces:
+        if not SYMBOL.fullmatch(piece):
+            raise Refused(f"{piece} is not a valid gene symbol.")
+    return ",".join(sorted(pieces))
+
+
+def _shift_word(name: str, found: str) -> str:
+    if name == "context":
+        lowered = found.lower()
+        if lowered in shift.COHORT_CONTEXTS:
+            return lowered
+        upper = found.upper()
+        if not SYMBOL.fullmatch(upper):
+            raise Refused(f"{found} is not a valid expression context.")
+        return upper
+    upper = found.upper()
+    if not SYMBOL.fullmatch(upper):
+        raise Refused(f"{found} is not a valid gene symbol.")
+    return upper
+
+
 def _word(kernel: str, name: str, given: object) -> str:
     if not isinstance(given, str) or not given.strip():
         raise Refused(f"The probe's {name} must be a word; say one.")
 
     found = given.strip()
-    if (kernel, name) in (("kill", "gene"), ("later", "trial")):
+    if (kernel, name) == ("kill", "gene"):
+        return _kill_gene_spec(found)
+    if kernel == "shift":
+        return _shift_word(name, found)
+    if (kernel, name) == ("later", "trial"):
         found = found.upper()
     elif kernel == "matter":
         found = found.lower()

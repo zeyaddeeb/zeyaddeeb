@@ -1,5 +1,5 @@
 from ..cards import BUILT, OPS
-from ..kernels import kill, later, matter, reach
+from ..kernels import kill, later, matter, reach, shift
 from . import fronts
 
 MATTER_UNITS = {
@@ -12,8 +12,23 @@ LATER_UNITS = {
 }
 
 KILL_UNITS = {
-    "gene": "the gene symbol, for example KRAS",
+    "gene": (
+        "a gene symbol (for example KRAS) or a comma-separated pre-declared "
+        "gene set of 2 to 50 genes (for example KRAS,BRAF,MAP2K1,MAPK1)"
+    ),
     "stratum": f"which lines to look at: {', '.join(kill.STRATA)}",
+}
+
+SHIFT_UNITS = {
+    "target": "the CRISPR knockdown gene symbol, for example MYC or KRAS",
+    "readout": (
+        "the downstream marker gene whose transcriptional shift you predict, "
+        "for example CDKN1A or DUSP6"
+    ),
+    "context": (
+        "baseline expression context: colorectal, primary, peritoneal, or a "
+        "colorectal cell line name such as HCT116"
+    ),
 }
 
 PROBE_UNITS = {
@@ -38,6 +53,7 @@ KERNEL_PROBES: dict[str, tuple[str, ...]] = {
     "kill": kill.PROBE,
     "later": later.PROBE,
     "matter": matter.PROBE,
+    "shift": shift.PROBE,
 }
 
 KERNEL_FIELDS: dict[str, tuple[str, ...]] = {
@@ -45,6 +61,7 @@ KERNEL_FIELDS: dict[str, tuple[str, ...]] = {
     "kill": kill.FIELDS,
     "later": later.SETTLING,
     "matter": matter.FIELDS,
+    "shift": shift.FIELDS,
 }
 
 FIELD_NOTES: dict[str, str] = {
@@ -57,7 +74,9 @@ FIELD_NOTES: dict[str, str] = {
         "For kill: median is the gene effect across the lines, where zero "
         "is no effect and minus one is as essential as the average common "
         "essential; share_essential is the fraction of lines at or below "
-        "minus a half."
+        "minus a half; for a comma-separated gene set (2+ genes), enrichment "
+        "is the Mann-Whitney AUROC in [0, 1] and enrichment_p its one-sided "
+        "p-value."
     ),
     "later": (
         "For later: has_results, completed or stopped, on a trial that has "
@@ -66,6 +85,11 @@ FIELD_NOTES: dict[str, str] = {
     "matter": (
         "For matter: ratio is exposed over other median course length, and "
         "p is the two-sided Mann-Whitney p-value."
+    ),
+    "shift": (
+        "For shift (CellGemma): direction is +1 upregulated, -1 "
+        "downregulated, 0 absent; up, down, shifted and target_down are "
+        "binary; signed_strength is in [-1, 1]."
     ),
 }
 
@@ -128,6 +152,11 @@ def _probe_properties(kernels: tuple[str, ...]) -> dict[str, dict[str, str]]:
         found |= {
             name: {"type": "string", "description": note}
             for name, note in MATTER_UNITS.items()
+        }
+    if "shift" in kernels:
+        found |= {
+            name: {"type": "string", "description": note}
+            for name, note in SHIFT_UNITS.items()
         }
     return found
 

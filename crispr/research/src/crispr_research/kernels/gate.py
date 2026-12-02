@@ -1,11 +1,49 @@
 import time
 import tomllib
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from statistics import median
+from threading import Lock
 
-from ..config import DEPTHS, method
-from . import kill, later, matter, reach
+from ..config import DEPTHS, SHIFTS, method
+from . import kill, later, matter, reach, shift
+
+LATER_OK_TTL = 300.0
+LATER_FAIL_TTL = 30.0
+SHIFT_FAIL_TTL = 60.0
+
+SHIFT_MIN_RECALL = 0.60
+SHIFT_MIN_SIGN_ACCURACY = 0.80
+SHIFT_MAX_CONTROL_NOISE = 0.20
+SHIFT_MIN_DISCRIMINATION = 0.50
+
+_LATER_LOCK = Lock()
+_LATER_CACHE: dict[str, tuple[float, dict]] = {}
+_SHIFT_LOCK = Lock()
+_SHIFT_CACHE: dict[
+    tuple[object, object, str, str], tuple[float | None, dict]
+] = {}
+
+
+def clear_caches() -> None:
+    with _LATER_LOCK:
+        _LATER_CACHE.clear()
+    with _SHIFT_LOCK:
+        _SHIFT_CACHE.clear()
+    _depths.cache_clear()
+    _shifts.cache_clear()
+    _kill_gate.cache_clear()
+    _matter_gate.cache_clear()
+    shift_checks.cache_clear()
+
+
+def _copy_report(report: dict) -> dict:
+    return {
+        key: (list(value) if isinstance(value, list) else value)
+        for key, value in report.items()
+    }
 
 
 def tables(section: dict) -> dict[str, dict]:
@@ -108,6 +146,13 @@ def limits() -> list[Check]:
         clearance=sink() * 4.0,
     )
 
+    small_touched = reach.reading(drug, cavity, small)["touched"]
+    nodule_core = reach.reading(drug, cavity, nodule)["core_mm"]
+    quicker_ratio = reach.penetration(quicker, cavity, nodule) / base
+    swept_ratio = reach.penetration(drug, swept, nodule) / base
+    quiet_touched = reach.reading(drug, quiet, nodule)["touched"]
+    hurried_touched = reach.reading(drug, hurried, nodule)["touched"]
+
     return [
         Check(
             "the transient tends to the steady state",
@@ -122,35 +167,33 @@ def limits() -> list[Check]:
         ),
         Check(
             "a nodule smaller than lambda is treated throughout",
-            reach.reading(drug, cavity, small)["touched"] > 0.99,
-            f"touched {reach.reading(drug, cavity, small)['touched']:.4f}",
+            small_touched > 0.99,
+            f"touched {small_touched:.4f}",
         ),
         Check(
             "a nodule larger than lambda keeps an untreated core",
-            reach.reading(drug, cavity, nodule)["core_mm"] > 0.0,
-            f"core {reach.reading(drug, cavity, nodule)['core_mm']:.3f} mm",
+            nodule_core > 0.0,
+            f"core {nodule_core:.3f} mm",
         ),
         Check(
             "depth scales as the square root of diffusivity",
-            _close(
-                reach.penetration(quicker, cavity, nodule) / base, 2.0, 0.02
-            ),
-            f"ratio {reach.penetration(quicker, cavity, nodule) / base:.4f}",
+            _close(quicker_ratio, 2.0, 0.02),
+            f"ratio {quicker_ratio:.4f}",
         ),
         Check(
             "depth scales as the inverse square root of the sink",
-            _close(reach.penetration(drug, swept, nodule) / base, 0.5, 0.02),
-            f"ratio {reach.penetration(drug, swept, nodule) / base:.4f}",
+            _close(swept_ratio, 0.5, 0.02),
+            f"ratio {swept_ratio:.4f}",
         ),
         Check(
             "no sink, given time, leaves the nodule fully exposed",
-            reach.reading(drug, quiet, nodule)["touched"] > 0.99,
-            f"touched {reach.reading(drug, quiet, nodule)['touched']:.4f}",
+            quiet_touched > 0.99,
+            f"touched {quiet_touched:.4f}",
         ),
         Check(
             "with no sink a short dwell is limited by the front, not the core",
-            reach.reading(drug, hurried, nodule)["touched"] < 0.2,
-            f"touched {reach.reading(drug, hurried, nodule)['touched']:.4f}",
+            hurried_touched < 0.2,
+            f"touched {hurried_touched:.4f}",
         ),
     ]
 
@@ -159,11 +202,24 @@ def _close(found: float, want: float, slack: float) -> bool:
     return abs(found - want) <= slack * want
 
 
-def depths() -> list[dict]:
-    if not DEPTHS.exists():
-        return []
+def _file_stamp(path: Path) -> tuple[str, int, int] | None:
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    return str(path.resolve()), stat.st_mtime_ns, stat.st_size
 
-    return tomllib.loads(DEPTHS.read_text()).get("row", [])
+
+@lru_cache(maxsize=4)
+def _depths(path: str, modified: int, size: int) -> tuple[dict, ...]:
+    del modified, size
+    return tuple(tomllib.loads(Path(path).read_text()).get("row", []))
+
+
+def depths() -> list[dict]:
+    stamp = _file_stamp(DEPTHS)
+    if stamp is None:
+        return []
+    return list(_depths(*stamp))
 
 
 def comparable() -> list[dict]:
@@ -187,12 +243,17 @@ def scores(kernel: str) -> bool:
     if kernel == "matter":
         return bool(matter_gate().get("passed"))
 
+    if kernel == "shift":
+        return bool(shift_gate().get("passed"))
+
     return False
 
 
 def run() -> dict:
     rows = replication()
     checks = limits()
+    all_depths = depths()
+    comp = [row for row in all_depths if row.get("comparable")]
 
     return {
         "replication": [
@@ -210,9 +271,9 @@ def run() -> dict:
         ],
         "replicated": all(r.inside for r in rows),
         "limits_held": all(c.held for c in checks),
-        "measured": measured(),
-        "depths": len(depths()),
-        "comparable": len(comparable()),
+        "measured": bool(comp),
+        "depths": len(all_depths),
+        "comparable": len(comp),
         "scores": False,
     }
 
@@ -232,6 +293,7 @@ def kill_gate() -> dict:
 
 @lru_cache(maxsize=4)
 def _kill_gate(path: str, modified: int, size: int) -> dict:
+    del path, modified, size
     found = kill.db()
 
     if found is None:
@@ -239,7 +301,17 @@ def _kill_gate(path: str, modified: int, size: int) -> dict:
 
     rows = found.execute(
         """
-        with med as (select gene, median(score) as m from effect group by gene)
+        with controls as (
+            select gene from essential
+            union
+            select gene from nonessential
+        ),
+        med as (
+            select e.gene, median(e.score) as m
+            from effect e
+            join controls c on c.gene = e.gene
+            group by e.gene
+        )
         select med.m,
                case when e.gene is not null then 1 else 0 end,
                case when x.gene is not null then 1 else 0 end
@@ -280,13 +352,20 @@ def _auroc(essential: list[float], control: list[float]) -> float:
         key=lambda pair: pair[0],
     )
     seen = 0
-    better = 0
+    better = 0.0
+    idx = 0
+    total = len(ranked)
 
-    for _, kind in ranked:
-        if kind == 1:
-            seen += 1
-        else:
-            better += seen
+    while idx < total:
+        end = idx + 1
+        value = ranked[idx][0]
+        while end < total and ranked[end][0] == value:
+            end += 1
+        ess_here = sum(kind for _, kind in ranked[idx:end])
+        ctrl_here = (end - idx) - ess_here
+        better += ctrl_here * (seen + 0.5 * ess_here)
+        seen += ess_here
+        idx = end
 
     return better / (len(essential) * len(control))
 
@@ -301,12 +380,13 @@ def _today() -> str:
     return time.strftime("%Y-%m-%d", time.gmtime())
 
 
-def later_gate() -> dict:
+def _probe_later_gate(day: str) -> dict:
+    ncts = [nct for nct, _ in SETTLED]
+    readings = later.readings(ncts, day)
     checked = []
-    day = _today()
 
     for nct, expected in SETTLED:
-        found = later.reading(nct, day)
+        found = readings[nct]
 
         if found.ungraded:
             return {"ran": False, "why": found.ungraded}
@@ -325,6 +405,22 @@ def later_gate() -> dict:
         "checked": checked,
         "passed": all(one["held"] and one["known"] for one in checked),
     }
+
+
+def later_gate(*, cached: bool = True) -> dict:
+    day = _today()
+    now = time.monotonic()
+    if cached:
+        with _LATER_LOCK:
+            entry = _LATER_CACHE.get(day)
+            if entry is not None and entry[0] > now:
+                return _copy_report(entry[1])
+
+    report = _probe_later_gate(day)
+    ttl = LATER_OK_TTL if report.get("passed") else LATER_FAIL_TTL
+    with _LATER_LOCK:
+        _LATER_CACHE[day] = (now + ttl, report)
+    return _copy_report(report)
 
 
 MATTER_KNOWN = ("checkpoint", "msi")
@@ -355,6 +451,7 @@ def _matter_gate(
     bedside_stamp: tuple[str, int, int],
     cohort_stamp: tuple[str, int, int],
 ) -> dict:
+    del bedside_stamp, cohort_stamp
     if not matter.ready():
         return {"ran": False, "why": "the patient data is not on this machine"}
 
@@ -382,4 +479,263 @@ def _matter_gate(
             "quiet": quiet,
         },
         "passed": found and quiet,
+    }
+
+
+@lru_cache(maxsize=4)
+def _shifts(path: str, modified: int, size: int) -> tuple[dict, ...]:
+    del modified, size
+    return tuple(tomllib.loads(Path(path).read_text()).get("row", []))
+
+
+def shifts() -> list[dict]:
+    stamp = _file_stamp(SHIFTS)
+    if stamp is None:
+        return []
+    return list(_shifts(*stamp))
+
+
+@lru_cache(maxsize=1)
+def shift_checks() -> tuple[Check, ...]:
+    prompt = shift.build_prompt(
+        "MYC",
+        ("ACTB", "GAPDH", "MYC"),
+        ("GAPDH", "ACTB"),
+    )
+    sections = (
+        shift.PREAMBLE,
+        "\n\nGene knockdown:",
+        "\n\nSource:",
+        "\n\nMean Global prediction:",
+        "\n\nTarget:",
+    )
+    positions = [prompt.find(marker) for marker in sections]
+    ordered = all(pos >= 0 for pos in positions) and positions == sorted(
+        positions
+    )
+    clean_wrap = (
+        prompt.startswith("<bos><|turn>user\n")
+        and prompt.endswith("<turn|>\n<|turn>model\n")
+        and "<think>" not in prompt
+        and "<|think|>" not in prompt
+    )
+    parsed = shift.parse_residuals("+CDKN1A -MYC +CDKN1A -CCND1")
+    deduped = parsed == [("+", "CDKN1A"), ("-", "MYC"), ("-", "CCND1")]
+    fields = shift.summarize("MYC", "CDKN1A", parsed)
+    bounded = (
+        fields["direction"] == 1.0
+        and fields["up"] == 1.0
+        and fields["down"] == 0.0
+        and fields["target_down"] == 1.0
+        and fields["strength"] == 1.0
+        and fields["total_shifted"] == 3.0
+    )
+    return (
+        Check(
+            "prompt preserves strict CellGemma section order",
+            ordered,
+            "Preamble -> Gene knockdown -> Source -> Mean Global -> Target",
+        ),
+        Check(
+            "prompt uses Gemma 4 turn tags without chat or thinking tokens",
+            clean_wrap,
+            "raw /v1/completions wrapper verified",
+        ),
+        Check(
+            "residual parser extracts and deduplicates +GENE/-GENE tokens",
+            deduped,
+            f"parsed {len(parsed)} unique residual genes",
+        ),
+        Check(
+            "readout fields stay bounded and capture on-target knockdown",
+            bounded,
+            f"direction {fields['direction']}, strength {fields['strength']}",
+        ),
+    )
+
+
+def _evaluate_shift_benchmarks(rows: list[dict]) -> dict:
+    grouped: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for row in rows:
+        key = (
+            str(row["target"]).strip().upper(),
+            str(row.get("context", "colorectal")).strip().lower(),
+        )
+        grouped[key].append(row)
+
+    residuals_by_key: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for target, context in grouped:
+        found, problem = shift.residuals_for(target, context)
+        if problem is not None:
+            return {
+                "measured": False,
+                "passed": False,
+                "transient": True,
+                "benchmarks": len(rows),
+                "positive_recall": 0.0,
+                "sign_accuracy": 0.0,
+                "control_noise": 0.0,
+                "discrimination": 0.0,
+                "why": f"measurement gate failed on {target}: {problem}",
+            }
+        residuals_by_key[(target, context)] = found
+
+    return _score_shift_benchmarks(grouped, residuals_by_key, len(rows))
+
+
+def _score_shift_benchmarks(
+    grouped: dict[tuple[str, str], list[dict]],
+    residuals_by_key: dict[tuple[str, str], list[tuple[str, str]]],
+    total_rows: int,
+) -> dict:
+    pos_total = pos_hits = pos_shifted = 0
+    ctrl_total = ctrl_shifted = 0
+
+    for (target, context), items in grouped.items():
+        residuals = residuals_by_key[(target, context)]
+        for row in items:
+            expected = int(row["expected"])
+            readout = str(row["readout"]).strip().upper()
+            direction = shift.summarize(target, readout, residuals)[
+                "direction"
+            ]
+            if row.get("kind") == "control" or expected == 0:
+                ctrl_total += 1
+                if direction != 0.0:
+                    ctrl_shifted += 1
+            else:
+                pos_total += 1
+                if direction != 0.0:
+                    pos_shifted += 1
+                if direction == float(expected):
+                    pos_hits += 1
+
+    if pos_total == 0 or ctrl_total == 0:
+        return {
+            "measured": False,
+            "passed": False,
+            "transient": False,
+            "benchmarks": total_rows,
+            "positive_recall": 0.0,
+            "sign_accuracy": 0.0,
+            "control_noise": 0.0,
+            "discrimination": 0.0,
+            "why": "shifts.toml must include both positive and control rows",
+        }
+
+    recall = pos_hits / pos_total
+    sign_acc = pos_hits / pos_shifted if pos_shifted else 0.0
+    noise = ctrl_shifted / ctrl_total
+    disc = recall - noise
+    passed = (
+        recall >= SHIFT_MIN_RECALL
+        and sign_acc >= SHIFT_MIN_SIGN_ACCURACY
+        and noise <= SHIFT_MAX_CONTROL_NOISE
+        and disc >= SHIFT_MIN_DISCRIMINATION
+    )
+    why = (
+        f"Measurement gate passed: recall {recall:.2f}, "
+        f"sign accuracy {sign_acc:.2f}, control noise {noise:.2f}."
+        if passed
+        else (
+            f"Measurement gate failed: recall {recall:.2f}, "
+            f"sign accuracy {sign_acc:.2f}, control noise {noise:.2f}, "
+            f"discrimination {disc:.2f}."
+        )
+    )
+    return {
+        "measured": True,
+        "passed": passed,
+        "transient": False,
+        "benchmarks": total_rows,
+        "positive_recall": round(recall, 4),
+        "sign_accuracy": round(sign_acc, 4),
+        "control_noise": round(noise, 4),
+        "discrimination": round(disc, 4),
+        "why": why,
+    }
+
+
+def _cached_shift_benchmark(rows: list[dict], *, cached: bool) -> dict:
+    key = (
+        kill._stamp(),
+        _file_stamp(SHIFTS),
+        shift.service_url(),
+        shift.model_name(),
+    )
+    now = time.monotonic()
+    if cached:
+        with _SHIFT_LOCK:
+            entry = _SHIFT_CACHE.get(key)
+            if entry is not None and (entry[0] is None or entry[0] > now):
+                return dict(entry[1])
+
+    measured_result = _evaluate_shift_benchmarks(rows)
+    expires = (
+        now + SHIFT_FAIL_TTL if measured_result.get("transient") else None
+    )
+    with _SHIFT_LOCK:
+        _SHIFT_CACHE[key] = (expires, measured_result)
+    return dict(measured_result)
+
+
+def shift_gate(*, cached: bool = True) -> dict:
+    checks = shift_checks()
+    structural = all(check.held for check in checks)
+    expr_ready = shift.expression_ready()
+    svc_ready, svc_why = (
+        shift.service_status(cached=cached)
+        if expr_ready
+        else (False, "baseline expression is not built in pack.duckdb")
+    )
+    available = structural and expr_ready and svc_ready
+    bench_rows = shifts()
+    base = {
+        "checks": [
+            {"check": c.name, "held": c.held, "detail": c.detail}
+            for c in checks
+        ],
+        "structural_held": structural,
+        "expression_ready": expr_ready,
+        "service_ready": svc_ready,
+        "model": shift.model_name(),
+        "ran": available,
+        "benchmarks": len(bench_rows),
+        "measured": False,
+        "positive_recall": 0.0,
+        "sign_accuracy": 0.0,
+        "control_noise": 0.0,
+        "discrimination": 0.0,
+        "passed": False,
+        "scores": False,
+    }
+    if not available:
+        why = (
+            "structural checks failed"
+            if not structural
+            else (
+                "baseline colorectal expression missing from pack.duckdb"
+                if not expr_ready
+                else svc_why
+            )
+        )
+        return base | {"why": why}
+
+    if not bench_rows:
+        return base | {
+            "why": "shifts.toml is missing; shift checks but cannot score."
+        }
+
+    bench = _cached_shift_benchmark(bench_rows, cached=cached)
+    passed = bool(bench["passed"])
+    return base | {
+        "measured": bool(bench["measured"]),
+        "benchmarks": int(bench["benchmarks"]),
+        "positive_recall": float(bench["positive_recall"]),
+        "sign_accuracy": float(bench["sign_accuracy"]),
+        "control_noise": float(bench["control_noise"]),
+        "discrimination": float(bench["discrimination"]),
+        "passed": passed,
+        "scores": passed,
+        "why": str(bench["why"]),
     }

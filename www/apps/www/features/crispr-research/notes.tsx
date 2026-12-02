@@ -30,12 +30,29 @@ export function Notes() {
 			<Note title="Knockout screen referee">
 				<p>
 					The gene-essentiality referee scores 63 colorectal cell lines in
-					DepMap, separating known core-essential and non-essential gene sets at
-					AUROC 0.9991. However, only six screened lines derive from peritoneal
-					metastases (representing five unique patients, below the
-					pre-registered minimum sample size), and none appear in the PRISM
-					drug-sensitivity screen. Per-site comparisons are therefore withheld
+					DepMap 24Q4, separating known core-essential and non-essential gene
+					sets at AUROC 0.9991. It supports genotype strata from DepMap somatic
+					mutations and MSI signatures (KRAS, BRAF, PIK3CA, APC, TP53, MSI-high,
+					MSS) as well as comma-separated gene-set rank enrichment. Only six
+					screened lines derive from peritoneal metastases (five unique
+					patients, below the pre-registered minimum sample size), and none
+					appear in PRISM, so per-site peritoneal comparisons remain withheld
 					automatically.
+				</p>
+			</Note>
+
+			<Note title="Perturbation model referee">
+				<p>
+					The Shift referee queries Google DeepMind&apos;s CellGemma
+					(google/cellgemma-e4b, Apache 2.0) over raw completions using top-1000
+					baseline gene expression cell sentences built from DepMap 24Q4
+					colorectal lines, so it can run CPU-quantized behind llama.cpp without
+					a GPU while Qwen3.5-4B remains the proposer. Before Shift may score,
+					the hosted checkpoint is gated once per pack and model version against
+					sixteen pinned perturbation benchmarks (eleven directional positives
+					across MYC, KRAS, CTNNB1 and MDM2 knockdowns plus five negative
+					controls); checkpoints that miss recall, sign accuracy, control noise,
+					or discrimination still record verdicts at zero bits.
 				</p>
 			</Note>
 

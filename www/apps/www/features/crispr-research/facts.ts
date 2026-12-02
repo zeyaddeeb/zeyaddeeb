@@ -9,6 +9,7 @@ export const REFEREES: Referee[] = [
 	{ id: "kill", name: "Kill", asks: "Do the cells need it?" },
 	{ id: "matter", name: "Matter", asks: "Does it show up in people?" },
 	{ id: "later", name: "Later", asks: "What will the trials report?" },
+	{ id: "shift", name: "Shift", asks: "How do the cells respond?" },
 ];
 
 export const KILL_GATE = {

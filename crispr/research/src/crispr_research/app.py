@@ -9,9 +9,19 @@ from . import cards
 from .agent import loop
 from .agent.core import Agent
 from .config import Config, method, method_sha256
-from .kernels import gate, reach
+from .kernels import gate, reach, shift
 from .live import SEATS, Hub
-from .schemas import AboutOut, CheckOut, GateOut, ProbeIn, ReadingOut, RowOut
+from .schemas import (
+    AboutOut,
+    CheckOut,
+    GateOut,
+    ProbeIn,
+    ReadingOut,
+    RowOut,
+    ShiftGateOut,
+    ShiftProbeIn,
+    ShiftReadingOut,
+)
 from .store import Store
 
 KEEPALIVE = 20.0
@@ -203,5 +213,49 @@ def get_reach_gate() -> GateOut:
         depths=report["depths"],
         comparable=report["comparable"],
         scores=report["scores"],
+        method=method_sha256()[:12],
+    )
+
+
+@app.post("/shift", response_model_by_alias=True)
+def post_shift(body: ShiftProbeIn) -> ShiftReadingOut:
+    try:
+        probe = cards.validate_probe("shift", body.model_dump())
+    except cards.Refused as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from None
+
+    found = shift.probe(probe)
+    if found.ungraded:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=found.ungraded,
+        )
+
+    return ShiftReadingOut(**found.fields)
+
+
+@app.get("/shift/gate", response_model_by_alias=True)
+def get_shift_gate() -> ShiftGateOut:
+    report = gate.shift_gate()
+
+    return ShiftGateOut(
+        checks=[CheckOut.model_validate(row) for row in report["checks"]],
+        structural_held=report["structural_held"],
+        expression_ready=report["expression_ready"],
+        service_ready=report["service_ready"],
+        model=report["model"],
+        ran=report["ran"],
+        benchmarks=report["benchmarks"],
+        measured=report["measured"],
+        positive_recall=report["positive_recall"],
+        sign_accuracy=report["sign_accuracy"],
+        control_noise=report["control_noise"],
+        discrimination=report["discrimination"],
+        passed=report["passed"],
+        scores=report["scores"],
+        why=report["why"],
         method=method_sha256()[:12],
     )

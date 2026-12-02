@@ -69,3 +69,41 @@ class AboutOut(Model):
     referees: list[str]
     built: list[str]
     method: str
+
+
+class ShiftProbeIn(Model):
+    target: str = Field(min_length=1, max_length=32)
+    readout: str = Field(min_length=1, max_length=32)
+    context: str = Field(default="colorectal", min_length=1, max_length=32)
+
+
+class ShiftReadingOut(Model):
+    direction: float
+    up: float
+    down: float
+    shifted: float
+    strength: float
+    signed_strength: float
+    target_down: float
+    up_count: float
+    down_count: float
+    total_shifted: float
+
+
+class ShiftGateOut(Model):
+    checks: list[CheckOut]
+    structural_held: bool
+    expression_ready: bool
+    service_ready: bool
+    model: str
+    ran: bool
+    benchmarks: int
+    measured: bool
+    positive_recall: float
+    sign_accuracy: float
+    control_noise: float
+    discrimination: float
+    passed: bool
+    scores: bool
+    why: str
+    method: str

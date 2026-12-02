@@ -8,21 +8,23 @@ from .config import method_sha256
 from .data import pack
 from .kernels import gate
 
-USAGE = "usage: crispr-research gate | pack [--optional]"
+USAGE = "usage: crispr-research gate | pack [--optional] [--rebuild]"
 
 
 def main() -> int:
-    match sys.argv[1:]:
-        case ["gate"]:
-            return _gate()
-        case ["pack"]:
-            return _pack(optional=False)
-        case ["pack", "--optional"]:
-            return _pack(optional=True)
-        case _:
-            print(USAGE, file=sys.stderr)
+    args = sys.argv[1:]
+    if args == ["gate"]:
+        return _gate()
+    if args and args[0] == "pack":
+        flags = set(args[1:])
+        if flags <= {"--optional", "--rebuild"}:
+            return _pack(
+                optional="--optional" in flags,
+                rebuild="--rebuild" in flags,
+            )
 
-            return 2
+    print(USAGE, file=sys.stderr)
+    return 2
 
 
 def _gate() -> int:
@@ -35,9 +37,9 @@ def _gate() -> int:
     return 0
 
 
-def _pack(*, optional: bool) -> int:
+def _pack(*, optional: bool, rebuild: bool = False) -> int:
     try:
-        report = pack.prepare()
+        report = pack.prepare(rebuild=True) if rebuild else pack.prepare()
     except (
         OSError,
         RuntimeError,

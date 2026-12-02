@@ -44,17 +44,20 @@ SPARE = Front(
         "A genome-wide knockout screen scores every gene in every line: "
         "zero means losing it changed nothing, and minus one is about what "
         "losing a ribosome costs, so anything near minus one is needed. "
-        "Sixty-three colorectal lines carry a screen here. The useless "
+        "Sixty-three colorectal lines carry a screen here, split across "
+        "all, primary, and genotype strata (kras_mut, kras_wt, braf_mut, "
+        "pik3ca_mut, apc_mut, tp53_mut, msi_high, mss) once mutations and "
+        "signatures are built in pack.duckdb. You may probe either a single "
+        "gene or a pre-declared comma-separated gene set (2 to 50 genes) for "
+        "rank-based enrichment (enrichment and enrichment_p). The useless "
         "answers are the genes every cell needs, because a drug against "
         "those kills the gut lining too; the useful ones are needed by "
         "these cells and not by everything. KRAS sits near minus one in "
-        "three quarters of colorectal lines, which is why it was worth "
-        "twenty years of work. WRN only matters in the mismatch-repair "
-        "defective minority, which is what a selective dependency looks "
-        "like: a strong effect in a few lines rather than a mild one "
-        "everywhere. Predicting that a known common essential is essential "
-        "earns nothing, because the forecaster knows it too. Look for a "
-        "gene whose answer you could get wrong."
+        "three quarters of colorectal lines; WRN only matters in the "
+        "mismatch-repair defective minority (msi_high). Predicting that a "
+        "known common essential is essential earns nothing, because the "
+        "forecaster knows it too. Look for a gene or pathway whose answer "
+        "you could get wrong."
     ),
     kernels=("kill",),
 )
@@ -105,7 +108,28 @@ PEOPLE = Front(
     kernels=("matter",),
 )
 
-FRONTS = (REACH, SPARE, WATCH, PEOPLE)
+SHIFT = Front(
+    id="shift",
+    title="How they shift",
+    question=(
+        "When we knock a gene down, which transcriptional programs move?"
+    ),
+    brief=(
+        "CellGemma predicts how a cell's transcriptome responds to a CRISPR "
+        "knockdown from its baseline expression profile (top 1,000 expressed "
+        "genes from DepMap colorectal lines). Rather than cell death, it "
+        "outputs ranked residual shifts: +GENE for upregulated and -GENE for "
+        "downregulated relative to the cohort mean. Name a knockdown target, "
+        "a downstream readout gene, and a colorectal context (colorectal, "
+        "primary, peritoneal, or a specific line such as HCT116 or HT29). "
+        "Shift earns bits only when the hosted CellGemma checkpoint passes "
+        "the pinned shifts.toml positive/control perturbation gate; otherwise "
+        "every verdict is sealed and kept as a record at zero bits."
+    ),
+    kernels=("shift",),
+)
+
+FRONTS = (REACH, SPARE, WATCH, PEOPLE, SHIFT)
 
 
 def front(name: str) -> Front:

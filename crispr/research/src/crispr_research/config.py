@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(os.environ.get("RESEARCH_DATA", ROOT / "data"))
 METHOD = Path(os.environ.get("RESEARCH_METHOD", ROOT / "method.toml"))
 DEPTHS = Path(os.environ.get("RESEARCH_DEPTHS", ROOT / "depths.toml"))
+SHIFTS = Path(os.environ.get("RESEARCH_SHIFTS", ROOT / "shifts.toml"))
 LEDGER = DATA / "research.duckdb"
 
 
@@ -29,6 +30,14 @@ def depths_sha256() -> str:
         return ""
 
     return hashlib.sha256(DEPTHS.read_bytes()).hexdigest()
+
+
+@cache
+def shifts_sha256() -> str:
+    if not SHIFTS.exists():
+        return ""
+
+    return hashlib.sha256(SHIFTS.read_bytes()).hexdigest()
 
 
 class Mode(Enum):
