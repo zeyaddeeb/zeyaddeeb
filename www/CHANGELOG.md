@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.13.0] - 2026-12-03
+
+### Dependency Updates
+
+- **deps**: Update different deps
+
 ## [www-v0.12.1] - 2026-12-02
 
 ### Bug Fixes
