@@ -20,7 +20,7 @@
 	cursor: pointer;
 }
 
-.pf button:disabled {
+.pf :where(button):disabled {
 	cursor: default;
 }
 
@@ -133,7 +133,7 @@
 	transition: translate var(--dur-2) var(--ease);
 }
 
-.pf-rail button:hover {
+.pf-rail button:where(:hover) {
 	translate: 0 -2px;
 }
 
@@ -205,10 +205,6 @@
 .pf-say-status,
 .pf-key--board,
 .pf .pf-primary.pf-next--dock {
-	display: none;
-}
-
-.pf-actions:empty {
 	display: none;
 }
 
@@ -560,13 +556,13 @@
 	text-underline-offset: 4px;
 }
 
-.pf .pf-text-button:not(:disabled):hover {
-	color: var(--pf-text);
-}
-
 .pf .pf-text-button:disabled {
 	opacity: 0.4;
 	text-decoration: none;
+}
+
+.pf .pf-text-button:not(:disabled):hover {
+	color: var(--pf-text);
 }
 
 .pf-write {
@@ -657,6 +653,10 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px 18px;
+}
+
+.pf-actions:empty {
+	display: none;
 }
 
 .pf .pf-primary {

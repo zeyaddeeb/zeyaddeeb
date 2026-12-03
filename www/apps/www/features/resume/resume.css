@@ -60,11 +60,11 @@
 	border-top: 6px solid var(--red);
 }
 
-.resume__results > div:nth-child(2) {
+.resume__results > div:where(:nth-child(2)) {
 	border-top-color: var(--blue);
 }
 
-.resume__results > div:nth-child(3) {
+.resume__results > div:where(:nth-child(3)) {
 	border-top-color: var(--yellow);
 }
 
@@ -98,7 +98,7 @@
 	text-decoration-color: var(--rule-strong);
 }
 
-.resume__sections a:hover {
+.resume__sections a:where(:hover) {
 	text-decoration-color: var(--red);
 }
 
@@ -199,11 +199,11 @@
 	padding-block: 20px;
 }
 
-.resume__skills > div:first-child {
+.resume__skills > div:where(:first-child) {
 	padding-top: 0;
 }
 
-.resume__skills > div:last-child {
+.resume__skills > div:where(:last-child) {
 	border: 0;
 	padding-bottom: 0;
 }

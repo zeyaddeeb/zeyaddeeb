@@ -37,11 +37,6 @@
 	text-align: left;
 }
 
-.dd-measured td:nth-child(n + 3),
-.dd-measured thead th:nth-child(n + 3) {
-	text-align: right;
-}
-
 .dd-measured thead th {
 	border-top: 0;
 	font: 400 11px / 1.3 var(--font-mono);
@@ -52,6 +47,11 @@
 
 .dd-measured tbody th {
 	font-weight: 600;
+}
+
+.dd-measured td:nth-child(n + 3),
+.dd-measured thead th:nth-child(n + 3) {
+	text-align: right;
 }
 
 @container (max-width: 520px) {

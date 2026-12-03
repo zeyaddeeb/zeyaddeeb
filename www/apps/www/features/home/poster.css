@@ -230,13 +230,17 @@
 		height var(--move);
 }
 
+.poster__shape[data-shape="dot"] {
+	container-type: size;
+}
+
+.poster[data-caret] .poster__shape[data-shape="dot"] {
+	animation: poster-caret 1.2s step-end infinite;
+}
+
 .poster[data-mode="play"] .poster__shape[data-shape="dot"]:not([data-live]) {
 	background: var(--paper);
 	box-shadow: inset 0 0 0 2px var(--ink);
-}
-
-.poster__shape[data-shape="dot"] {
-	container-type: size;
 }
 
 .poster__count {
@@ -330,10 +334,6 @@
 	font-size: clamp(13px, calc(var(--u) * 0.135), 18px);
 	line-height: 1.45;
 	text-wrap: pretty;
-}
-
-.poster[data-caret] .poster__shape[data-shape="dot"] {
-	animation: poster-caret 1.2s step-end infinite;
 }
 
 .poster__handle {
@@ -479,6 +479,12 @@
 	text-decoration: underline;
 	text-underline-offset: 4px;
 	cursor: pointer;
+}
+
+.poster__note button:disabled {
+	opacity: 0.4;
+	text-decoration: none;
+	cursor: default;
 }
 
 .poster__pause:hover,
@@ -629,12 +635,6 @@
 	transition: opacity 240ms ease-out 240ms;
 }
 
-.poster__note button:disabled {
-	opacity: 0.4;
-	text-decoration: none;
-	cursor: default;
-}
-
 .poster__dock {
 	display: none;
 }
@@ -668,7 +668,7 @@
 	text-decoration: none;
 }
 
-a.poster__caption-title > span:first-child {
+a.poster__caption-title > .poster__caption-name {
 	text-decoration: underline;
 	text-decoration-thickness: 2px;
 	text-underline-offset: 5px;

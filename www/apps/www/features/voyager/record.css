@@ -285,8 +285,8 @@
 		visibility 0s linear 120ms;
 }
 
-.vg-record__swap[data-on="0"] > span:nth-child(2),
-.vg-record__swap[data-on="1"] > span:first-child {
+.vg-record__swap[data-on="0"] > :nth-child(2),
+.vg-record__swap[data-on="1"] > :first-child {
 	opacity: 0;
 	visibility: hidden;
 	transition:

@@ -27,15 +27,15 @@
 	}
 }
 
+.vg .vg-pill:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
 .vg .vg-pill:active:not(:disabled) {
 	border-color: #d9a447;
 	background: #d9a447;
 	transition-duration: 0ms;
-}
-
-.vg .vg-pill:disabled {
-	opacity: 0.55;
-	cursor: default;
 }
 
 .vg .vg-pill svg {
@@ -89,14 +89,14 @@
 	}
 }
 
-.vg .vg-button:active:not(:disabled) {
-	background: color-mix(in srgb, var(--vg-ink) 8%, transparent);
-	transition-duration: 0ms;
-}
-
 .vg .vg-button:disabled {
 	opacity: 0.4;
 	cursor: default;
+}
+
+.vg .vg-button:active:not(:disabled) {
+	background: color-mix(in srgb, var(--vg-ink) 8%, transparent);
+	transition-duration: 0ms;
 }
 
 .vg .vg-button svg {

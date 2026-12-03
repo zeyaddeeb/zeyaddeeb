@@ -32,8 +32,9 @@
 
 	.dd-player__bars,
 	.dd-player__list,
-	.dd-player__speed > span:first-child,
-	.dd-task > span {
+	.dd-task > span,
+	.dd-deck__head > span + span,
+	.dd-player__speed > span:first-child {
 		display: none;
 	}
 
@@ -157,10 +158,6 @@
 		order: 3;
 		height: auto;
 		min-height: 0;
-	}
-
-	.dd-deck__head > span + span {
-		display: none;
 	}
 
 	.dd-cards {

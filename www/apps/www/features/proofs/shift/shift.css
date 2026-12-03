@@ -280,7 +280,7 @@
 	font: 400 12px / 1.4 var(--font-mono);
 }
 
-.ns-calibration-panel li span:first-child::before {
+.ns-calibration-name::before {
 	content: "";
 	display: inline-block;
 	width: 8px;
@@ -290,7 +290,7 @@
 	vertical-align: 1px;
 }
 
-.ns-calibration-panel li[data-passed] span:first-child::before {
+[data-passed] > .ns-calibration-name::before {
 	background: var(--ns-held);
 }
 
@@ -549,7 +549,7 @@
 		color var(--dur-2) var(--ease);
 }
 
-.ns .ns-pager button:not(:disabled):hover {
+.ns .ns-pager button:where(:not(:disabled):hover) {
 	border-color: var(--ns-text);
 }
 
@@ -1221,7 +1221,7 @@
 	background: var(--ns-faint);
 }
 
-.ns .ns-cells .ns-cell:hover {
+.ns-cells .ns-cell:where(:hover) {
 	translate: 0 -2px;
 }
 
@@ -1277,7 +1277,7 @@
 	font: 400 12px / 1 var(--font-mono);
 }
 
-.ns .ns-results button:hover {
+.ns .ns-results button:where(:hover) {
 	background: var(--ns-faint);
 }
 
@@ -1440,7 +1440,7 @@
 		color var(--dur-2) var(--ease);
 }
 
-.ns .ns-rung button:hover {
+.ns .ns-rung button:where(:hover) {
 	background: var(--ns-faint);
 }
 
@@ -1604,13 +1604,13 @@
 		color var(--dur-2) var(--ease);
 }
 
-.ns .ns-shelf-list button span:first-child {
+.ns .ns-shelf-list .ns-shelf-name {
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-.ns .ns-shelf-list button:hover {
+.ns .ns-shelf-list button:where(:hover) {
 	background: var(--ns-faint);
 }
 
@@ -1651,7 +1651,7 @@
 		color var(--dur-2) var(--ease);
 }
 
-.ns .ns-shelf-tabs button:hover {
+.ns .ns-shelf-tabs button:where(:hover) {
 	border-color: var(--ns-text);
 }
 
@@ -1731,7 +1731,7 @@
 	font-size: 14px;
 }
 
-.ns-arms li[data-current] > span:first-child {
+.ns-arms [data-current] > .ns-arm-title {
 	font-weight: 600;
 }
 
@@ -1822,7 +1822,7 @@
 		color var(--dur-2) var(--ease);
 }
 
-.ns .ns-proof-rows button:hover {
+.ns .ns-proof-rows button:where(:hover) {
 	background: var(--ns-faint);
 }
 
@@ -1956,7 +1956,7 @@
 		color var(--dur-2) var(--ease);
 }
 
-.ns .ns-claim-rows button:hover {
+.ns .ns-claim-rows button:where(:hover) {
 	background: var(--ns-faint);
 }
 
@@ -2198,7 +2198,7 @@
 	line-height: 1.35;
 }
 
-.ns-loop-lines li:has(span) {
+.ns-loop-lines li:where(:has(span)) {
 	background: var(--ns-faint);
 }
 
@@ -2229,7 +2229,7 @@
 	color: var(--ns-dim);
 }
 
-.ns-loop-lines li:has(.ns-loop-empty) {
+.ns-loop-lines li:where(:has(.ns-loop-empty)) {
 	background: none;
 }
 
@@ -2311,7 +2311,7 @@
 	height: 100%;
 }
 
-.ns .ns-trial-hits button:hover {
+.ns .ns-trial-hits button:where(:hover) {
 	background: var(--ns-faint);
 }
 

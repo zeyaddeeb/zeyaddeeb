@@ -281,7 +281,7 @@
 	margin-left: -1px;
 }
 
-.sb .sb-plate:hover:not(:disabled) {
+.sb .sb-plate:hover:where(:not(:disabled)) {
 	color: var(--paper);
 }
 

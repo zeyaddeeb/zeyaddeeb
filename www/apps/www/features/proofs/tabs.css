@@ -31,6 +31,11 @@
 		border-color var(--dur-2) var(--ease);
 }
 
+.pt-tab:focus-visible {
+	outline: 2px solid var(--yellow);
+	outline-offset: 3px;
+}
+
 .frame__stage .pt-tab:hover,
 .frame__stage .pt-tab[aria-selected="true"] {
 	color: var(--paper);
@@ -42,11 +47,6 @@
 
 .frame__stage .pt-tab[data-tab="shift"][aria-selected="true"] {
 	border-bottom-color: var(--blue);
-}
-
-.pt-tab:focus-visible {
-	outline: 2px solid var(--yellow);
-	outline-offset: 3px;
 }
 
 .pt-tab-title {

@@ -179,6 +179,10 @@
 	letter-spacing: 0.02em;
 }
 
+.dd .dd-card:disabled {
+	cursor: default;
+}
+
 .dd .dd-card:hover:not(:disabled) {
 	border-color: var(--paper);
 }
@@ -197,10 +201,6 @@
 .dd .dd-card[data-state="queued"] {
 	border: 2px solid var(--paper);
 	color: var(--paper);
-}
-
-.dd .dd-card:disabled {
-	cursor: default;
 }
 
 .dd .dd-card[data-state="idle"]:disabled,

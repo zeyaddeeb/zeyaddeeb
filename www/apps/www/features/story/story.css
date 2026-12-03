@@ -497,13 +497,13 @@
 	text-underline-offset: 3px;
 }
 
-.k8s__pod:hover:not(:disabled) {
-	color: var(--red);
-}
-
 .k8s__pod:disabled {
 	cursor: default;
 	text-decoration: none;
+}
+
+.k8s__pod:hover:not(:disabled) {
+	color: var(--red);
 }
 
 .k8s__deploy {

@@ -93,6 +93,11 @@
 	padding: 0 10px;
 }
 
+.rh .rh-budget__stop {
+	padding: 0 2px;
+	font-size: 12px;
+}
+
 .rh .rh-watch__switch:hover,
 .rh .rh-budget__stop:hover {
 	color: var(--paper);
@@ -127,11 +132,6 @@
 	float: left;
 	padding: 0;
 	font: 400 clamp(13.5px, 1.1vw, 15px) / var(--rh-row) var(--font-display);
-}
-
-.rh .rh-budget__stop {
-	padding: 0 2px;
-	font-size: 12px;
 }
 
 .rh-glyph__link {

@@ -88,6 +88,16 @@
 		color var(--dur-2) var(--ease-out);
 }
 
+.ep-button {
+	height: var(--ep-box);
+	padding: 0 12px;
+}
+
+.ep-button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
 .ep-chip:hover,
 .ep-button:hover:not(:disabled) {
 	color: var(--paper);
@@ -100,18 +110,14 @@
 	color: var(--ink);
 }
 
+.ep-button--solid:disabled {
+	border-color: var(--ep-line);
+	background: none;
+	color: var(--ep-dim);
+}
+
 .ep-button--solid:hover:not(:disabled) {
 	color: var(--ink);
-}
-
-.ep-button {
-	height: var(--ep-box);
-	padding: 0 12px;
-}
-
-.ep-button:disabled {
-	opacity: 0.4;
-	cursor: default;
 }
 
 .ep-ledger {
@@ -224,12 +230,6 @@
 .ep-ledger:focus-within .ep-ledger__cell[data-state="next"] .ep-ledger__value {
 	border-style: solid;
 	border-color: var(--yellow);
-}
-
-.ep-button--solid:disabled {
-	border-color: var(--ep-line);
-	background: none;
-	color: var(--ep-dim);
 }
 
 .ep-stage {

@@ -143,6 +143,11 @@
 		opacity 240ms ease-out;
 }
 
+.os .os__button:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
 .os .os__button:hover:not(:disabled),
 .os .os__button[data-strong] {
 	background: var(--ink);
@@ -152,11 +157,6 @@
 .os .os__button[data-strong]:hover {
 	background: var(--red);
 	border-color: var(--red);
-}
-
-.os .os__button:disabled {
-	opacity: 0.35;
-	cursor: default;
 }
 
 .os__narrow {

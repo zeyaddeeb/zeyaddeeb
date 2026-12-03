@@ -82,7 +82,7 @@ export function Library({ lemmas }: { lemmas: Lemma[] }) {
 											aria-pressed={chosen?.name === lemma.name}
 											onClick={() => setPicked(lemma.name)}
 										>
-											<span>{lemma.name}</span>
+											<span className="ns-shelf-name">{lemma.name}</span>
 											<span className="ns-shelf-episode">{lemma.episode}</span>
 										</button>
 									) : null}

@@ -894,7 +894,9 @@ export function Poster({ head }: { head: ReactNode }) {
 										className="poster__caption-title"
 										tabIndex={shown === i ? undefined : -1}
 									>
-										<span>{item.experiment.title}</span>
+										<span className="poster__caption-name">
+											{item.experiment.title}
+										</span>
 										<span aria-hidden="true">
 											<LifeArrow
 												direction={

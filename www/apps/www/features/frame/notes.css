@@ -8,6 +8,7 @@
 }
 
 .frame__notes-body > :first-child,
+.notes-columns h3,
 .frame__notes-body h3:first-child,
 .frame__notes-body h4:first-child {
 	margin-top: 0;
@@ -183,10 +184,6 @@
 
 .notes-columns > * {
 	min-width: 0;
-}
-
-.notes-columns h3 {
-	margin-top: 0;
 }
 
 .notes-card[data-wide] .notes-sources {

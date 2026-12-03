@@ -175,10 +175,7 @@
 	padding: 0;
 }
 
-.film button:focus-visible,
-.film input:focus-visible,
-.film textarea:focus-visible,
-.film [tabindex]:focus-visible {
+.film :where(button, input, textarea, [tabindex]):focus-visible {
 	outline: 2px solid var(--yellow);
 	outline-offset: 3px;
 }
@@ -208,14 +205,14 @@
 	color: var(--dim);
 }
 
-.film-slate span:first-child {
+.film-slate span:where(:first-child) {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.film-slate span:last-child {
+.film-slate span:where(:last-child) {
 	color: var(--paper);
 	white-space: nowrap;
 }
@@ -390,7 +387,7 @@
 		border-color var(--dur-2) var(--ease);
 }
 
-.film-switches button:hover {
+.film-switches button:where(:hover) {
 	color: var(--paper);
 }
 
@@ -470,24 +467,24 @@
 	transition: background var(--dur-2) var(--ease);
 }
 
-.film-steps button + button {
-	border-left: 2px solid var(--ink);
-}
-
-.film-steps button:nth-child(2) {
+.film-steps button:where(:nth-child(2)) {
 	background: var(--ink);
 	color: var(--paper);
 }
 
-.film-steps button:hover:not(:disabled) {
+.film-steps button:where(:hover:not(:disabled)) {
 	background: var(--yellow);
 	color: var(--ink);
 }
 
-.film-steps button:disabled {
+.film-steps button:where(:disabled) {
 	cursor: default;
 	color: var(--dim);
 	opacity: 0.5;
+}
+
+.film-steps button + button {
+	border-left: 2px solid var(--ink);
 }
 
 .film-hint {
@@ -531,7 +528,7 @@
 		border-color var(--dur-2) var(--ease);
 }
 
-.film-settings fieldset button:hover {
+.film-settings fieldset button:where(:hover) {
 	color: var(--ink);
 }
 
@@ -564,9 +561,7 @@
 	min-width: 0;
 }
 
-.film-paper button:focus-visible,
-.film-paper textarea:focus-visible,
-.film-paper [tabindex]:focus-visible {
+.film-paper :where(button, textarea, [tabindex]):focus-visible {
 	outline-color: var(--ink);
 }
 

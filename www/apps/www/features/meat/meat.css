@@ -364,7 +364,7 @@ html:has(.mc-sheet[open]) {
 	border-left: 2px solid var(--ink);
 }
 
-.mc .mc-sheet__nav button:hover {
+.mc .mc-sheet__nav button:where(:hover) {
 	background: var(--yellow);
 }
 
@@ -519,13 +519,13 @@ html:has(.mc-sheet[open]) {
 		color var(--dur-1) var(--ease);
 }
 
-.mc .mc-seg button + button {
-	margin-left: -2px;
+.mc .mc-seg button:where(:hover),
+.mc .mc-presets button:where(:hover) {
+	background: color-mix(in srgb, var(--yellow) 40%, var(--paper));
 }
 
-.mc .mc-seg button:hover,
-.mc .mc-presets button:hover {
-	background: color-mix(in srgb, var(--yellow) 40%, var(--paper));
+.mc .mc-seg button + button {
+	margin-left: -2px;
 }
 
 .mc .mc-seg button[aria-pressed="true"],
@@ -954,7 +954,7 @@ html:has(.mc-sheet[open]) {
 	fill: var(--blue);
 }
 
-.mc-model.is-on text:first-of-type {
+.mc-model.is-on .mc-model__label {
 	fill: var(--paper);
 }
 

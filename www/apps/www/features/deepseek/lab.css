@@ -23,7 +23,7 @@
 	cursor: pointer;
 }
 
-.ds button:disabled {
+.ds :where(button):disabled {
 	cursor: default;
 	opacity: 0.4;
 }
@@ -365,7 +365,7 @@
 	transition: color var(--dur-2) var(--ease);
 }
 
-.ds-dreams li:nth-last-child(1 of :not([data-empty="true"])) {
+.ds-dreams li:where(:nth-last-child(1 of :not([data-empty="true"]))) {
 	color: var(--ds-text);
 }
 
@@ -443,30 +443,6 @@
 	scroll-snap-align: center;
 }
 
-.frame__stage .ds .ds-examples button:hover:not(:disabled) {
-	border-color: var(--ds-text);
-	color: var(--ds-text);
-}
-
-.frame__stage .ds .ds-examples button[data-current="true"] {
-	border-color: var(--ds-belief);
-	background: color-mix(in srgb, var(--ds-belief) 8%, transparent);
-	color: var(--ds-text);
-}
-
-.frame__stage .ds .ds-examples button[data-loading="true"] {
-	border-color: var(--ds-belief);
-	animation: ds-wait 900ms var(--ease) infinite alternate;
-}
-
-.ds .ds-examples button:disabled {
-	opacity: 1;
-}
-
-.ds .ds-examples button:disabled:not([data-current="true"]) {
-	opacity: 0.55;
-}
-
 .ds-example-label {
 	display: flex;
 	justify-content: space-between;
@@ -476,7 +452,7 @@
 	text-transform: uppercase;
 }
 
-.ds-examples button[data-current="true"] .ds-example-label span:first-child {
+.ds-examples button[data-current="true"] .ds-example-index {
 	color: var(--ds-belief);
 }
 
@@ -543,7 +519,7 @@
 	color: color-mix(in srgb, var(--paper) 82%, transparent);
 }
 
-.ds-batch li:first-child {
+.ds-batch li:where(:first-child) {
 	border-top: 1px solid var(--ds-faint);
 }
 
@@ -897,6 +873,10 @@
 		color var(--dur-1) var(--ease);
 }
 
+.ds-blocks button:where(:hover) {
+	background: var(--ds-faint);
+}
+
 .ds-blocks button + button {
 	border-left: 1px solid var(--ds-line);
 }
@@ -905,16 +885,12 @@
 	border-left: 2px solid var(--ds-text);
 }
 
-.ds-blocks button:hover {
-	background: var(--ds-faint);
-}
-
 .ds-blocks button[data-selected="true"] {
 	background: var(--ds-text);
 	color: var(--ink);
 }
 
-.ds-blocks button:focus-visible {
+.ds-blocks :focus-visible {
 	outline-offset: -3px;
 }
 
@@ -1112,7 +1088,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.ds-progress-text span:last-child {
+.ds-progress-text span:where(:last-child) {
 	color: var(--ds-text);
 }
 
@@ -1408,6 +1384,25 @@
 	background: var(--ds-faint);
 }
 
+.frame__stage .ds .ds-choices button {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 60px;
+	padding: 0 8px;
+	border: 2px solid var(--ds-text);
+	font: 500 clamp(20px, 2vw, 28px) / 1 var(--font-mono);
+	transition:
+		background-color var(--dur-1) var(--ease),
+		border-color var(--dur-1) var(--ease),
+		color var(--dur-1) var(--ease);
+}
+
+.frame__stage .ds .ds-choices button:where(:hover) {
+	background: var(--ds-belief);
+	border-color: var(--ds-belief);
+	color: var(--ink);
+}
+
 .frame__stage .ds .ds-examples button {
 	display: grid;
 	gap: 6px;
@@ -1422,23 +1417,28 @@
 		background-color var(--dur-1) var(--ease);
 }
 
-.frame__stage .ds .ds-choices button {
-	flex: 1 1 0;
-	min-width: 0;
-	height: 60px;
-	padding: 0 8px;
-	border: 2px solid var(--ds-text);
-	font: 500 clamp(20px, 2vw, 28px) / 1 var(--font-mono);
-	transition:
-		background-color var(--dur-1) var(--ease),
-		border-color var(--dur-1) var(--ease),
-		color var(--dur-1) var(--ease);
+.ds .ds-examples button:disabled {
+	opacity: 1;
 }
 
-.frame__stage .ds .ds-choices button:hover {
-	background: var(--ds-belief);
+.ds .ds-examples button:disabled:not([data-current="true"]) {
+	opacity: 0.55;
+}
+
+.frame__stage .ds .ds-examples button:hover:not(:disabled) {
+	border-color: var(--ds-text);
+	color: var(--ds-text);
+}
+
+.frame__stage .ds .ds-examples button[data-current="true"] {
 	border-color: var(--ds-belief);
-	color: var(--ink);
+	background: color-mix(in srgb, var(--ds-belief) 8%, transparent);
+	color: var(--ds-text);
+}
+
+.frame__stage .ds .ds-examples button[data-loading="true"] {
+	border-color: var(--ds-belief);
+	animation: ds-wait 900ms var(--ease) infinite alternate;
 }
 
 .ds-figure {
@@ -1489,7 +1489,7 @@
 	color: var(--ds-text);
 }
 
-.ds-bet-readout span:nth-of-type(1) {
+.ds-bet-readout span:where(:nth-of-type(1)) {
 	color: var(--ds-belief);
 }
 
@@ -2151,6 +2151,10 @@
 		gap: 12px;
 	}
 
+	.ds-dream-step span {
+		display: none;
+	}
+
 	.ds-meter span:first-child {
 		display: none;
 	}
@@ -2170,6 +2174,18 @@
 		grid-template-rows: auto minmax(0, 1fr);
 		min-height: 0;
 		gap: 14px;
+	}
+
+	.ds-blocks {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+
+	.ds-blocks button[data-stack]:nth-of-type(5) {
+		border-left: 0;
+	}
+
+	.ds-blocks button:nth-of-type(n + 5) {
+		border-top: 2px solid var(--ds-text);
 	}
 
 	.ds-figure {
@@ -2361,10 +2377,6 @@
 		gap: 10px;
 	}
 
-	.ds-dream-step span {
-		display: none;
-	}
-
 	.ds-rail li:not([data-state="now"]) span {
 		display: none;
 	}
@@ -2418,18 +2430,6 @@
 
 	.ds-samples li:nth-child(-n + 2) {
 		border-bottom: 2px solid var(--ds-text);
-	}
-
-	.ds-blocks {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
-
-	.ds-blocks button[data-stack]:nth-of-type(5) {
-		border-left: 0;
-	}
-
-	.ds-blocks button:nth-of-type(n + 5) {
-		border-top: 2px solid var(--ds-text);
 	}
 
 	.ds-code-input {

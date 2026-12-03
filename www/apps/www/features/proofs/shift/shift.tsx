@@ -57,7 +57,7 @@ function Calibrated({ about }: { about: About | null }) {
 					<ul>
 						{about.calibration.map((c) => (
 							<li key={c.name} data-passed={c.passed || undefined}>
-								<span>{c.name}</span>
+								<span className="ns-calibration-name">{c.name}</span>
 								<span>
 									{c.measured} <small>expected {c.expected}</small>
 								</span>

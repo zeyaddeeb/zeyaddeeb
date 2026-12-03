@@ -142,6 +142,11 @@
 	opacity: 1;
 }
 
+.row__link:focus-visible {
+	outline: 2px solid var(--red);
+	outline-offset: 4px;
+}
+
 .row[data-active="true"] .row__link {
 	color: var(--paper);
 }
@@ -163,11 +168,6 @@
 
 .row[data-active="true"] .row__arrow {
 	translate: 6px 0;
-}
-
-.row__link:focus-visible {
-	outline: 2px solid var(--red);
-	outline-offset: 4px;
 }
 
 @media (max-width: 720px) {

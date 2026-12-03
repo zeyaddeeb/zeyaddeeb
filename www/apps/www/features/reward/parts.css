@@ -26,6 +26,11 @@
 		border-color var(--dur-2) var(--ease-out);
 }
 
+.rp-tab:focus-visible {
+	outline: 2px solid var(--yellow);
+	outline-offset: 3px;
+}
+
 .frame__stage .rp-tab:hover,
 .frame__stage .rp-tab[aria-selected="true"] {
 	color: var(--paper);
@@ -37,11 +42,6 @@
 
 .frame__stage .rp-tab[data-part="break-in"][aria-selected="true"] {
 	border-bottom-color: var(--red);
-}
-
-.rp-tab:focus-visible {
-	outline: 2px solid var(--yellow);
-	outline-offset: 3px;
 }
 
 .rp-tab__year {

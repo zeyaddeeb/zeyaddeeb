@@ -150,7 +150,9 @@ export function ExamplePicker({
 								onClick={() => choose(index)}
 							>
 								<span className="ds-example-label">
-									<span>{String(index + 1).padStart(2, "0")}</span>
+									<span className="ds-example-index">
+										{String(index + 1).padStart(2, "0")}
+									</span>
 									<span>{example.label}</span>
 								</span>
 								<code>{example.code}</code>

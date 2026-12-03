@@ -249,7 +249,7 @@
 .me-deal:hover,
 .me-view:hover,
 .me-preset:hover,
-.me-pair:hover:not(:disabled) {
+.me-pair:hover:where(:not(:disabled)) {
 	color: var(--paper);
 }
 
@@ -387,14 +387,14 @@
 	cursor: pointer;
 }
 
-.frame__stage .me-step button:hover:not(:disabled) {
-	border-color: var(--paper);
-	color: var(--paper);
-}
-
 .frame__stage .me-step button:disabled {
 	opacity: 0.3;
 	cursor: default;
+}
+
+.frame__stage .me-step button:hover:not(:disabled) {
+	border-color: var(--paper);
+	color: var(--paper);
 }
 
 .me-sign {
@@ -446,13 +446,13 @@
 	transition: background-color var(--dur-2) var(--ease-out);
 }
 
-.frame__stage .me-go:hover:not(:disabled) {
-	background: var(--yellow);
-}
-
 .frame__stage .me-go:disabled {
 	opacity: 0.4;
 	cursor: default;
+}
+
+.frame__stage .me-go:hover:not(:disabled) {
+	background: var(--yellow);
 }
 
 .me-status {

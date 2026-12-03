@@ -283,6 +283,7 @@ function Drawing({
 						/>
 						<rect x={x} y={g.wire - g.boxH / 2} width={g.box} height={g.boxH} />
 						<text
+							className="mc-model__label"
 							x={x + g.box / 2}
 							y={g.wire + g.font * 0.35}
 							textAnchor="middle"

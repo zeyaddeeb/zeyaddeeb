@@ -109,6 +109,11 @@
 	margin-left: auto;
 }
 
+.nc-restart:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
 .nc-who__option:hover,
 .nc-views__option:hover,
 .nc-restart:hover:not(:disabled) {
@@ -120,11 +125,6 @@
 	border-color: var(--paper);
 	background: var(--paper);
 	color: var(--ink);
-}
-
-.nc-restart:disabled {
-	opacity: 0.4;
-	cursor: default;
 }
 
 .nc-key {

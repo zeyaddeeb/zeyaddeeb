@@ -90,7 +90,7 @@ export function Arms({
 						key={front.id}
 						data-current={front.id === state.lastFront || undefined}
 					>
-						<span>{front.title}</span>
+						<span className="ns-arm-title">{front.title}</span>
 						<span
 							className="ns-arm-bar"
 							style={{ "--share": mean / best } as React.CSSProperties}

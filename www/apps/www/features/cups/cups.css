@@ -301,6 +301,11 @@
 		border-color var(--dur-2) var(--ease-out);
 }
 
+.sw .sw-button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
 .sw
 	.sw-button:hover:not(
 		:disabled,
@@ -326,11 +331,6 @@
 
 .sw .sw-button--go:hover:not(:disabled) {
 	color: var(--ink);
-}
-
-.sw .sw-button:disabled {
-	opacity: 0.4;
-	cursor: default;
 }
 
 .sw .sw-button--quiet {
