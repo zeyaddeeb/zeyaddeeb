@@ -1,12 +1,12 @@
 use crate::{
     circuit::{Circuit, Gate, Op, Output},
-    lrat::{Checked, Checker},
+    lrat::{Checked, Checker, ProofSink},
     method::{Breaks, Method, Preset},
     table::{Free, Table},
 };
 use rustsat::{
     solvers::{ControlSignal, Solve, SolverResult, Terminate},
-    types::{Clause, Lit, TernaryVal},
+    types::{Cl, Lit, TernaryVal},
 };
 use rustsat_cadical::{CaDiCaL, CaDiCaLClause, ClauseId, Config, TraceProof};
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,14 @@ pub struct PairCut {
     pub fanout: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SideCut {
+    pub input: usize,
+    pub value: bool,
+    pub fanout: usize,
+}
+
 pub fn cuts(gates: usize, restricted: &[usize]) -> Vec<Cut> {
     restricted
         .iter()
@@ -52,6 +60,30 @@ pub fn cuts(gates: usize, restricted: &[usize]) -> Vec<Cut> {
             fanout: gates.saturating_sub(lower),
         })
         .collect()
+}
+
+pub fn side_cuts(gates: usize, restricted_sides: &[(usize, usize)]) -> Vec<SideCut> {
+    let mut out = Vec::new();
+
+    for (input, &(lo, hi)) in restricted_sides.iter().enumerate() {
+        if lo > 0 {
+            out.push(SideCut {
+                input,
+                value: false,
+                fanout: gates.saturating_sub(lo),
+            });
+        }
+
+        if hi > 0 {
+            out.push(SideCut {
+                input,
+                value: true,
+                fanout: gates.saturating_sub(hi),
+            });
+        }
+    }
+
+    out
 }
 
 pub fn pair_cuts(
@@ -102,6 +134,7 @@ pub struct Encoding {
     selectors: Vec<Vec<(usize, usize, i32)>>,
     ops: Vec<[i32; 3]>,
     values: Vec<Vec<i32>>,
+    reads: Vec<Vec<i32>>,
 }
 
 impl Encoding {
@@ -124,6 +157,17 @@ impl Encoding {
         pair_cuts: &[PairCut],
         breaks: &Breaks,
     ) -> Self {
+        Encoding::build_full(table, gates, cuts, &[], pair_cuts, breaks)
+    }
+
+    pub fn build_full(
+        table: Table,
+        gates: usize,
+        cuts: &[Cut],
+        side_cuts: &[SideCut],
+        pair_cuts: &[PairCut],
+        breaks: &Breaks,
+    ) -> Self {
         assert!(gates >= 1, "an encoding needs at least one gate");
 
         let inputs = table.inputs as usize;
@@ -137,22 +181,34 @@ impl Encoding {
             negated,
             clauses: Vec::new(),
             variables: 0,
-            selectors: Vec::new(),
-            ops: Vec::new(),
-            values: Vec::new(),
+            selectors: Vec::with_capacity(gates),
+            ops: Vec::with_capacity(gates),
+            values: Vec::with_capacity(gates),
+            reads: vec![vec![0; inputs]; gates],
         };
 
         for gate in 0..gates {
             let node = inputs + gate;
-            let pairs = (0..node)
-                .flat_map(|a| (a + 1..node).map(move |b| (a, b)))
-                .map(|(a, b)| (a, b, encoding.fresh()))
-                .collect();
+            let is_last = gate + 1 == gates;
+
+            let pairs = if gates >= 2 && is_last {
+                let prev = inputs + gates - 2;
+                (0..prev).map(|a| (a, prev, encoding.fresh())).collect()
+            } else {
+                (0..node)
+                    .flat_map(|a| (a + 1..node).map(move |b| (a, b)))
+                    .map(|(a, b)| (a, b, encoding.fresh()))
+                    .collect()
+            };
 
             let ops = [encoding.fresh(), encoding.fresh(), encoding.fresh()];
-            let values = (0..rows)
-                .map(|row| if row == 0 { 0 } else { encoding.fresh() })
-                .collect();
+            let values = if is_last {
+                Vec::new()
+            } else {
+                (0..rows)
+                    .map(|row| if row == 0 { 0 } else { encoding.fresh() })
+                    .collect()
+            };
 
             encoding.selectors.push(pairs);
             encoding.ops.push(ops);
@@ -160,12 +216,44 @@ impl Encoding {
         }
 
         for gate in 0..gates {
-            encoding.gate(gate, rows);
+            encoding.gate(gate, rows, target);
         }
 
-        for gate in 0..gates.saturating_sub(1) {
+        for gate in 0..gates.saturating_sub(2) {
             encoding.used(gate);
         }
+
+        let mut need_reads = vec![false; inputs];
+        for (input, needed) in need_reads.iter_mut().enumerate() {
+            if table.depends_on(input as u8) {
+                *needed = true;
+            }
+        }
+        for cut in cuts {
+            if cut.input < inputs {
+                need_reads[cut.input] = true;
+            }
+        }
+        if breaks.cascade_cuts {
+            for cut in side_cuts {
+                if cut.input < inputs {
+                    need_reads[cut.input] = true;
+                }
+            }
+        }
+        if breaks.pair_cuts {
+            for cut in pair_cuts {
+                if cut.first < inputs {
+                    need_reads[cut.first] = true;
+                }
+                if cut.second < inputs {
+                    need_reads[cut.second] = true;
+                }
+            }
+        }
+
+        encoding.build_reads(&need_reads);
+        encoding.input_used();
 
         if breaks.amo {
             encoding.amo();
@@ -180,7 +268,7 @@ impl Encoding {
         }
 
         if breaks.op_order {
-            encoding.op_order();
+            encoding.op_order(breaks.distinct);
         }
 
         if breaks.reapply {
@@ -191,47 +279,203 @@ impl Encoding {
             encoding.symmetry();
         }
 
-        for cut in cuts {
-            let readers: Vec<i32> = encoding
-                .selectors
-                .iter()
-                .flatten()
-                .filter(|&&(a, b, _)| a == cut.input || b == cut.input)
-                .map(|&(_, _, selector)| selector)
-                .collect();
+        if breaks.automorphism {
+            encoding.automorphism();
+        }
 
+        if breaks.dual_op {
+            encoding.dual_op();
+        }
+
+        let cascaded = breaks.cascade_cuts && !side_cuts.is_empty() && gates >= 2;
+
+        for cut in cuts {
+            if cascaded
+                && side_cuts
+                    .iter()
+                    .any(|sc| sc.input == cut.input && sc.fanout <= cut.fanout)
+            {
+                continue;
+            }
+
+            let readers = encoding.input_readers(cut.input);
             encoding.at_most(&readers, cut.fanout);
         }
 
-        if breaks.pair_cuts {
-            for cut in pair_cuts {
-                let readers: Vec<i32> = encoding
-                    .selectors
-                    .iter()
-                    .flatten()
-                    .filter(|&&(a, b, _)| {
-                        a == cut.first || b == cut.first || a == cut.second || b == cut.second
-                    })
-                    .map(|&(_, _, selector)| selector)
-                    .collect();
-
-                encoding.at_most(&readers, cut.fanout);
-            }
+        if cascaded {
+            encoding.cascade_cuts(side_cuts, breaks.reapply);
         }
 
-        let last = gates - 1;
-
-        for row in 1..rows {
-            let value = encoding.values[last][row];
-
-            encoding.clauses.push(vec![if target.get(row as u32) {
-                value
-            } else {
-                -value
-            }]);
+        if breaks.pair_cuts {
+            encoding.encode_pair_cuts(pair_cuts);
         }
 
         encoding
+    }
+
+    fn build_reads(&mut self, needed: &[bool]) {
+        for (input, &need) in needed.iter().enumerate() {
+            if !need {
+                continue;
+            }
+
+            for gate in 0..self.gates {
+                let sels: Vec<i32> = self.selectors[gate]
+                    .iter()
+                    .filter(|&&(a, b, _)| a == input || b == input)
+                    .map(|&(_, _, selector)| selector)
+                    .collect();
+
+                if sels.is_empty() {
+                    continue;
+                }
+
+                if sels.len() == 1 {
+                    self.reads[gate][input] = sels[0];
+                    continue;
+                }
+
+                let var = self.fresh();
+
+                for &selector in &sels {
+                    self.clauses.push(vec![-selector, var]);
+                }
+
+                let mut reverse = Vec::with_capacity(1 + sels.len());
+                reverse.push(-var);
+                reverse.extend_from_slice(&sels);
+                self.clauses.push(reverse);
+
+                self.reads[gate][input] = var;
+            }
+        }
+    }
+
+    fn input_readers(&self, input: usize) -> Vec<i32> {
+        (0..self.gates)
+            .filter_map(|gate| {
+                let var = self.reads[gate][input];
+                (var != 0).then_some(var)
+            })
+            .collect()
+    }
+
+    fn input_used(&mut self) {
+        for input in 0..self.table.inputs as usize {
+            if !self.table.depends_on(input as u8) {
+                continue;
+            }
+
+            let readers = self.input_readers(input);
+
+            if !readers.is_empty() {
+                self.clauses.push(readers);
+            }
+        }
+    }
+
+    fn encode_pair_cuts(&mut self, pair_cuts: &[PairCut]) {
+        for cut in pair_cuts {
+            if cut.fanout == 0 {
+                for input in [cut.first, cut.second] {
+                    for var in self.input_readers(input) {
+                        self.clauses.push(vec![-var]);
+                    }
+                }
+                continue;
+            }
+
+            let mut readers = Vec::with_capacity(self.gates);
+
+            for gate in 0..self.gates {
+                let r1 = self.reads[gate][cut.first];
+                let r2 = self.reads[gate][cut.second];
+
+                match (r1 != 0, r2 != 0) {
+                    (false, false) => {}
+                    (true, false) => readers.push(r1),
+                    (false, true) => readers.push(r2),
+                    (true, true) => {
+                        let both = self.fresh();
+                        self.clauses.push(vec![-r1, both]);
+                        self.clauses.push(vec![-r2, both]);
+                        readers.push(both);
+                    }
+                }
+            }
+
+            self.at_most(&readers, cut.fanout);
+        }
+    }
+
+    fn cascade_cuts(&mut self, side_cuts: &[SideCut], has_reapply: bool) {
+        let inputs = self.table.inputs as usize;
+
+        if !has_reapply {
+            for first in 0..self.gates - 1 {
+                let node = inputs + first;
+
+                for second in first + 1..self.gates {
+                    for &(x, y, later) in &self.selectors[second].clone() {
+                        let other = if x == node {
+                            y
+                        } else if y == node {
+                            x
+                        } else {
+                            continue;
+                        };
+
+                        if other >= inputs {
+                            continue;
+                        }
+
+                        for &(a, b, earlier) in &self.selectors[first].clone() {
+                            if a == other || b == other {
+                                self.clauses.push(vec![-earlier, -later]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for cut in side_cuts {
+            let mut readers = self.input_readers(cut.input);
+
+            if cut.fanout == 0 {
+                self.at_most(&readers, 0);
+                continue;
+            }
+
+            let cascade = self.fresh();
+
+            for gate in 0..self.gates - 1 {
+                let [on01, on10, on11] = self.ops[gate];
+
+                for &(a, b, selector) in &self.selectors[gate].clone() {
+                    if !cut.value {
+                        if a == cut.input {
+                            self.clauses.push(vec![-selector, on01, cascade]);
+                        }
+                        if b == cut.input {
+                            self.clauses.push(vec![-selector, on10, cascade]);
+                        }
+                    } else {
+                        if a == cut.input {
+                            self.clauses.push(vec![-selector, on10, on11, cascade]);
+                            self.clauses.push(vec![-selector, -on10, -on11, cascade]);
+                        }
+                        if b == cut.input {
+                            self.clauses.push(vec![-selector, on01, on11, cascade]);
+                            self.clauses.push(vec![-selector, -on01, -on11, cascade]);
+                        }
+                    }
+                }
+            }
+
+            readers.push(cascade);
+            self.at_most(&readers, cut.fanout);
+        }
     }
 
     fn at_most(&mut self, literals: &[i32], bound: usize) {
@@ -298,8 +542,9 @@ impl Encoding {
         }
     }
 
-    fn gate(&mut self, gate: usize, rows: usize) {
+    fn gate(&mut self, gate: usize, rows: usize, target: Table) {
         let [on01, on10, on11] = self.ops[gate];
+        let is_last = gate + 1 == self.gates;
 
         self.clauses.push(vec![on01, on10, on11]);
         self.clauses.push(vec![on01, -on10, -on11]);
@@ -312,7 +557,11 @@ impl Encoding {
 
         for (a, b, selector) in pairs {
             for row in 1..rows {
-                let out = self.values[gate][row];
+                let out = if is_last {
+                    Wire::Constant(target.get(row as u32))
+                } else {
+                    Wire::Variable(self.values[gate][row])
+                };
 
                 for (p, q) in [(false, false), (false, true), (true, false), (true, true)] {
                     let mut premise = vec![-selector];
@@ -339,14 +588,16 @@ impl Encoding {
                         (true, true) => Some(on11),
                     };
 
-                    match op {
-                        None => {
-                            let mut clause = premise.clone();
-
-                            clause.push(-out);
-                            self.clauses.push(clause);
+                    match (op, out) {
+                        (None, Wire::Variable(out)) => {
+                            premise.push(-out);
+                            self.clauses.push(premise);
                         }
-                        Some(bit) => {
+                        (None, Wire::Constant(true)) => {
+                            self.clauses.push(premise);
+                        }
+                        (None, Wire::Constant(false)) => {}
+                        (Some(bit), Wire::Variable(out)) => {
                             let mut high = premise.clone();
                             let mut low = premise;
 
@@ -354,6 +605,10 @@ impl Encoding {
                             low.extend([out, -bit]);
                             self.clauses.push(high);
                             self.clauses.push(low);
+                        }
+                        (Some(bit), Wire::Constant(wanted)) => {
+                            premise.push(if wanted { bit } else { -bit });
+                            self.clauses.push(premise);
                         }
                     }
                 }
@@ -461,7 +716,7 @@ impl Encoding {
         }
     }
 
-    fn op_order(&mut self) {
+    fn op_order(&mut self, has_distinct: bool) {
         const NORMAL: [[bool; 3]; 5] = [
             [false, false, true],
             [false, true, false],
@@ -480,7 +735,9 @@ impl Encoding {
                 };
 
                 for (p, earlier_bits) in NORMAL.iter().enumerate() {
-                    for later_bits in NORMAL.iter().take(p + 1) {
+                    let limit = if has_distinct { p } else { p + 1 };
+
+                    for later_bits in NORMAL.iter().take(limit) {
                         let mut clause = vec![-earlier, -later];
 
                         for (bit, &on) in self.ops[first].iter().zip(earlier_bits) {
@@ -499,29 +756,90 @@ impl Encoding {
     }
 
     fn symmetry(&mut self) {
-        for (i, j) in self.table.symmetric_pairs() {
+        let pairs = self.table.adjacent_symmetric_pairs();
+
+        if pairs.is_empty() {
+            return;
+        }
+
+        let inputs = self.table.inputs as usize;
+        let mut seen: Vec<Option<Vec<i32>>> = vec![None; inputs];
+
+        for (i, j) in pairs {
+            if self.gates > 1 && seen[i].is_none() {
+                let mut prefix = Vec::with_capacity(self.gates - 1);
+
+                prefix.push(self.reads[0][i]);
+
+                for gate in 1..self.gates - 1 {
+                    let prev = prefix[gate - 1];
+                    let cur = self.reads[gate][i];
+
+                    let next = match (prev != 0, cur != 0) {
+                        (false, false) => 0,
+                        (true, false) => prev,
+                        (false, true) => cur,
+                        (true, true) => {
+                            let s = self.fresh();
+                            self.clauses.push(vec![-prev, s]);
+                            self.clauses.push(vec![-cur, s]);
+                            self.clauses.push(vec![-s, prev, cur]);
+                            s
+                        }
+                    };
+
+                    prefix.push(next);
+                }
+
+                seen[i] = Some(prefix);
+            }
+
             for gate in 0..self.gates {
-                let earlier_i: Vec<i32> = self.selectors[..gate]
-                    .iter()
-                    .flatten()
-                    .filter(|&&(a, b, _)| a == i || b == i)
-                    .map(|&(_, _, selector)| selector)
-                    .collect();
+                let prev_seen = if gate == 0 {
+                    0
+                } else {
+                    seen[i].as_ref().map_or(0, |prefix| prefix[gate - 1])
+                };
 
                 for &(x, y, selector) in &self.selectors[gate].clone() {
                     let reads_j = x == j || y == j;
                     let reads_i = x == i || y == i;
 
                     if reads_j && !reads_i {
-                        let mut clause = Vec::with_capacity(1 + earlier_i.len());
-
-                        clause.push(-selector);
-                        clause.extend_from_slice(&earlier_i);
-                        self.clauses.push(clause);
+                        if prev_seen == 0 {
+                            self.clauses.push(vec![-selector]);
+                        } else {
+                            self.clauses.push(vec![-selector, prev_seen]);
+                        }
                     }
                 }
             }
         }
+    }
+
+    fn automorphism(&mut self) {
+        let blocked = self.table.gate0_orbit_blocked();
+
+        if blocked.is_empty() {
+            return;
+        }
+
+        for &(a, b, selector) in &self.selectors[0].clone() {
+            if blocked.contains(&(a, b)) {
+                self.clauses.push(vec![-selector]);
+            }
+        }
+    }
+
+    fn dual_op(&mut self) {
+        if !self.table.complement_symmetric() {
+            return;
+        }
+
+        let [on01, on10, on11] = self.ops[0];
+
+        self.clauses.push(vec![-on01, on10]);
+        self.clauses.push(vec![-on01, -on11]);
     }
 
     fn used(&mut self, gate: usize) {
@@ -614,6 +932,14 @@ impl Write for Capped {
     }
 }
 
+impl ProofSink for Capped {
+    fn overflowed(&self) -> bool {
+        self.overflowed
+    }
+}
+
+pub const PROOF_FAILED: &str = "the solver said no, but its proof failed:";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Outcome {
@@ -661,10 +987,16 @@ static WRITING: AtomicU64 = AtomicU64::new(0);
 struct Tracer {
     checker: Checker<Capped>,
     progress: Arc<AtomicU64>,
+    lit_buf: Vec<i32>,
+    hint_buf: Vec<i64>,
 }
 
-fn literals(clause: &CaDiCaLClause) -> Vec<i32> {
-    clause.iter().map(|literal| literal.to_ipasir()).collect()
+impl Tracer {
+    fn fill_literals(&mut self, clause: &CaDiCaLClause) {
+        self.lit_buf.clear();
+        self.lit_buf
+            .extend(clause.iter().map(|literal| literal.to_ipasir()));
+    }
 }
 
 impl TraceProof for Tracer {
@@ -675,7 +1007,8 @@ impl TraceProof for Tracer {
         clause: &CaDiCaLClause,
         _restored: bool,
     ) {
-        self.checker.original(id.0, &literals(clause));
+        self.fill_literals(clause);
+        self.checker.original(id.0, &self.lit_buf);
     }
 
     fn add_derived_clause(
@@ -685,9 +1018,11 @@ impl TraceProof for Tracer {
         clause: &CaDiCaLClause,
         antecedents: &[ClauseId],
     ) {
-        let hints: Vec<i64> = antecedents.iter().map(|hint| hint.0).collect();
+        self.fill_literals(clause);
+        self.hint_buf.clear();
+        self.hint_buf.extend(antecedents.iter().map(|hint| hint.0));
 
-        self.checker.derived(id.0, &literals(clause), &hints);
+        self.checker.derived(id.0, &self.lit_buf, &self.hint_buf);
         self.progress.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -750,13 +1085,39 @@ pub fn attempt_with_pairs(
     pair_cuts: &[PairCut],
     method: &Method,
 ) -> anyhow::Result<Attempt> {
+    attempt_full(table, gates, budget, keep, cuts, &[], pair_cuts, method)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn attempt_full(
+    table: Table,
+    gates: usize,
+    budget: &Budget,
+    keep: bool,
+    cuts: &[Cut],
+    side_cuts: &[SideCut],
+    pair_cuts: &[PairCut],
+    method: &Method,
+) -> anyhow::Result<Attempt> {
     let began = Instant::now();
     let applied_pairs = if method.breaks.pair_cuts {
         pair_cuts
     } else {
         &[]
     };
-    let encoding = Encoding::build_with_pairs(table, gates, cuts, applied_pairs, &method.breaks);
+    let applied_sides = if method.breaks.cascade_cuts {
+        side_cuts
+    } else {
+        &[]
+    };
+    let encoding = Encoding::build_full(
+        table,
+        gates,
+        cuts,
+        applied_sides,
+        applied_pairs,
+        &method.breaks,
+    );
 
     let stem = format!("{}-{}-{}", table.inputs, table.hex(), gates);
     let (path, file) = if keep {
@@ -785,8 +1146,6 @@ pub fn attempt_with_pairs(
 
     solver.set_configuration(configuration(clean.preset))?;
 
-    let _ = solver.set_option("factor", 0);
-
     for (name, &value) in &clean.options {
         solver.set_option(name, value)?;
     }
@@ -795,17 +1154,22 @@ pub fn attempt_with_pairs(
         Tracer {
             checker: Checker::new(&encoding.clauses, file),
             progress: budget.progress.clone(),
+            lit_buf: Vec::with_capacity(64),
+            hint_buf: Vec::with_capacity(64),
         },
         true,
     );
 
-    for clause in &encoding.clauses {
-        let lits = clause
-            .iter()
-            .map(|&variable| literal(variable))
-            .collect::<anyhow::Result<Clause>>()?;
+    let mut clause_buf: Vec<Lit> = Vec::with_capacity(64);
 
-        solver.add_clause(lits)?;
+    for clause in &encoding.clauses {
+        clause_buf.clear();
+
+        for &variable in clause {
+            clause_buf.push(literal(variable)?);
+        }
+
+        solver.add_clause_ref(Cl::new(&clause_buf))?;
     }
 
     let deadline = began + budget.limit;
@@ -831,11 +1195,11 @@ pub fn attempt_with_pairs(
 
     drop(solver);
 
-    let checking = Instant::now();
+    let flushing = Instant::now();
     let (checked, out) = tracer.checker.finish_with_output();
     let checked: Result<Checked, String> = checked;
     let complete = out.is_some_and(|out| !out.overflowed);
-    let check_millis = checking.elapsed().as_millis() as u64;
+    let flush_millis = flushing.elapsed().as_millis() as u64;
 
     let outcome = match result {
         SolverResult::Sat => {
@@ -875,7 +1239,7 @@ pub fn attempt_with_pairs(
                         lemmas: checked.lemmas,
                         hints: checked.hints,
                         bytes,
-                        check_millis,
+                        check_millis: checked.check_millis.saturating_add(flush_millis),
                         file,
                     },
                 }
@@ -886,7 +1250,7 @@ pub fn attempt_with_pairs(
                 }
 
                 Outcome::Unknown {
-                    reason: format!("the solver said no, but its proof failed: {error}"),
+                    reason: format!("{PROOF_FAILED} {error}"),
                 }
             }
         },
@@ -1172,6 +1536,9 @@ mod tests {
                 op_order: true,
                 symmetry: true,
                 pair_cuts: true,
+                automorphism: true,
+                dual_op: true,
+                cascade_cuts: true,
             },
             ..Method::default()
         };
@@ -1182,7 +1549,20 @@ mod tests {
             Table::from_fn(4, |row| row.count_ones() >= 2),
         ] {
             let plain = exact(table, &budget, 9).unwrap();
+            let mut sides = Vec::new();
             let mut pairs = Vec::new();
+
+            for i in 0..4u8 {
+                let lo = exact(table.restrict(i, false), &budget, 9)
+                    .unwrap()
+                    .size
+                    .unwrap_or(0);
+                let hi = exact(table.restrict(i, true), &budget, 9)
+                    .unwrap()
+                    .size
+                    .unwrap_or(0);
+                sides.push((lo, hi));
+            }
 
             for i in 0..4u8 {
                 for j in i + 1..4u8 {
@@ -1205,10 +1585,13 @@ mod tests {
                 }
             }
 
+            let restricted: Vec<usize> = sides.iter().map(|&(lo, hi)| lo.max(hi)).collect();
             let target = plain.size.unwrap();
-            let pcuts = pair_cuts(target, &[], &pairs);
-            let found = attempt_with_pairs(table, target, &budget, false, &[], &pcuts, &method)
-                .unwrap();
+            let c = cuts(target, &restricted);
+            let sc = side_cuts(target, &sides);
+            let pcuts = pair_cuts(target, &restricted, &pairs);
+            let found =
+                attempt_full(table, target, &budget, false, &c, &sc, &pcuts, &method).unwrap();
 
             assert!(
                 matches!(found.outcome, Outcome::Found { ref circuit } if circuit.evaluate() == table),
@@ -1216,10 +1599,20 @@ mod tests {
             );
 
             if target > 1 {
-                let smaller = pair_cuts(target - 1, &[], &pairs);
-                let nope =
-                    attempt_with_pairs(table, target - 1, &budget, false, &[], &smaller, &method)
-                        .unwrap();
+                let c = cuts(target - 1, &restricted);
+                let sc = side_cuts(target - 1, &sides);
+                let smaller = pair_cuts(target - 1, &restricted, &pairs);
+                let nope = attempt_full(
+                    table,
+                    target - 1,
+                    &budget,
+                    false,
+                    &c,
+                    &sc,
+                    &smaller,
+                    &method,
+                )
+                .unwrap();
 
                 assert!(
                     matches!(nope.outcome, Outcome::Impossible { .. }),
@@ -1228,5 +1621,26 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn factor_enabled_unsat_proofs_verify_and_recheck() {
+        let budget = budget();
+        let mut method = Method::default();
+        method.options.insert("factor".into(), 1);
+
+        let mod3 = Table::from_fn(4, |row| row.count_ones() % 3 == 0);
+        let tried = attempt_with(mod3, 5, &budget, true, &[], &method).unwrap();
+
+        let Outcome::Impossible { proof } = tried.outcome else {
+            panic!("mod3-4 cannot fit in 5 gates: {tried:?}");
+        };
+
+        let stem = proof.file.unwrap();
+        let encoding = Encoding::new(mod3, 5);
+        let text = std::fs::read(budget.proofs.join(format!("{stem}.lrat"))).unwrap();
+        let rechecked = crate::lrat::check(&encoding.clauses, text.as_slice()).unwrap();
+
+        assert_eq!(rechecked.lemmas, proof.lemmas);
     }
 }

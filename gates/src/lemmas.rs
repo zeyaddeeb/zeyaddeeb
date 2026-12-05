@@ -1,4 +1,7 @@
-use crate::table::Table;
+use crate::{
+    synth::{cuts, pair_cuts, side_cuts, Cut, PairCut, SideCut},
+    table::Table,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -97,14 +100,37 @@ impl Lemmas {
             .collect()
     }
 
-    pub fn restricted(&self, table: Table) -> Vec<usize> {
-        let mut best = vec![0; table.inputs as usize];
+    pub fn restricted_sides(&self, table: Table) -> Vec<(usize, usize)> {
+        let mut sides = vec![(0usize, 0usize); table.inputs as usize];
 
         for restriction in self.restrictions(table) {
-            best[restriction.input] = best[restriction.input].max(restriction.lower);
+            if restriction.value {
+                sides[restriction.input].1 = sides[restriction.input].1.max(restriction.lower);
+            } else {
+                sides[restriction.input].0 = sides[restriction.input].0.max(restriction.lower);
+            }
         }
 
-        best
+        sides
+    }
+
+    pub fn restricted(&self, table: Table) -> Vec<usize> {
+        self.restricted_sides(table)
+            .into_iter()
+            .map(|(lo, hi)| lo.max(hi))
+            .collect()
+    }
+
+    pub fn cuts(&self, table: Table, gates: usize) -> (Vec<Cut>, Vec<SideCut>, Vec<PairCut>) {
+        let sides = self.restricted_sides(table);
+        let restricted: Vec<usize> = sides.iter().map(|&(lo, hi)| lo.max(hi)).collect();
+        let pairs = self.restricted_pairs(table);
+
+        (
+            cuts(gates, &restricted),
+            side_cuts(gates, &sides),
+            pair_cuts(gates, &restricted, &pairs),
+        )
     }
 
     pub fn restricted_pairs(&self, table: Table) -> Vec<(usize, usize, usize)> {

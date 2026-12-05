@@ -12,9 +12,7 @@ fn env<T: std::str::FromStr>(name: &str, fallback: T) -> T {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            std::env::var("RUST_LOG").unwrap_or_else(|_| "gates=info,tower_http=info".into()),
-        )
+        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "gates=info".into()))
         .init();
 
     let data: PathBuf = env("GATES_DATA", PathBuf::from("data"));

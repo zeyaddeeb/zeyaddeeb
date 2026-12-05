@@ -24,6 +24,10 @@ impl Preset {
     }
 
     pub fn default_option(self, name: &str) -> i32 {
+        if name == "factor" {
+            return 0;
+        }
+
         match self {
             Preset::Plain => match name {
                 "elim" | "vivify" | "probe" | "subsume" | "congruence" | "sweep" => 0,
@@ -48,6 +52,9 @@ pub struct Breaks {
     pub op_order: bool,
     pub symmetry: bool,
     pub pair_cuts: bool,
+    pub automorphism: bool,
+    pub dual_op: bool,
+    pub cascade_cuts: bool,
 }
 
 impl Breaks {
@@ -60,6 +67,9 @@ impl Breaks {
             "opOrder" => Some(self.op_order),
             "symmetry" => Some(self.symmetry),
             "pairCuts" => Some(self.pair_cuts),
+            "automorphism" => Some(self.automorphism),
+            "dualOp" => Some(self.dual_op),
+            "cascadeCuts" => Some(self.cascade_cuts),
             _ => None,
         }
     }
@@ -73,12 +83,15 @@ impl Breaks {
             "opOrder" => self.op_order = on,
             "symmetry" => self.symmetry = on,
             "pairCuts" => self.pair_cuts = on,
+            "automorphism" => self.automorphism = on,
+            "dualOp" => self.dual_op = on,
+            "cascadeCuts" => self.cascade_cuts = on,
             _ => {}
         }
     }
 }
 
-pub const BREAKS: [(&str, &str); 7] = [
+pub const BREAKS: [(&str, &str); 10] = [
     ("distinct", "no two gates compute the same thing"),
     (
         "colex",
@@ -98,15 +111,28 @@ pub const BREAKS: [(&str, &str); 7] = [
         "pairCuts",
         "two-input restriction bounds cap combined gate fanout",
     ),
+    (
+        "automorphism",
+        "the first gate picks a canonical orbit representative under input automorphisms",
+    ),
+    (
+        "dualOp",
+        "the first gate avoids redundant dual ops on complement-symmetric tables",
+    ),
+    (
+        "cascadeCuts",
+        "gates forced constant by a fixed input tighten restriction fanout bounds",
+    ),
 ];
 
-pub const OPTIONS: [(&str, &str); 9] = [
+pub const OPTIONS: [(&str, &str); 10] = [
     ("elim", "variable elimination"),
     ("vivify", "clause vivification"),
     ("probe", "failed-literal probing"),
     ("subsume", "subsumption"),
     ("congruence", "congruence closure"),
     ("sweep", "SAT sweeping"),
+    ("factor", "bounded variable addition"),
     ("walk", "local search"),
     ("chrono", "chronological backtracking"),
     ("stabilize", "stabilizing phases"),
@@ -151,8 +177,7 @@ impl Method {
 
         let preset = self.preset;
         self.options.retain(|name, value| {
-            !OPTIONS.iter().any(|(known, _)| known == name)
-                || *value != preset.default_option(name)
+            !OPTIONS.iter().any(|(known, _)| known == name) || *value != preset.default_option(name)
         });
     }
 
@@ -164,7 +189,7 @@ impl Method {
         let mut parts = vec![
             format!("preset:{}", canonical.preset.name()),
             format!(
-                "breaks:{}{}{}{}{}{}{}",
+                "breaks:{}{}{}{}{}{}{}{}{}{}",
                 u8::from(canonical.breaks.distinct),
                 u8::from(canonical.breaks.colex),
                 u8::from(canonical.breaks.reapply),
@@ -172,6 +197,9 @@ impl Method {
                 u8::from(canonical.breaks.op_order),
                 u8::from(canonical.breaks.symmetry),
                 u8::from(canonical.breaks.pair_cuts),
+                u8::from(canonical.breaks.automorphism),
+                u8::from(canonical.breaks.dual_op),
+                u8::from(canonical.breaks.cascade_cuts),
             ),
         ];
 
@@ -202,11 +230,7 @@ impl Move {
             Move::Break { name, on } => format!("break:{name}={}", if *on { "on" } else { "off" }),
             Move::Preset { preset } => format!("preset:{}", preset.name()),
             Move::Option { name, value } => format!("option:{name}={value}"),
-            Move::Combo { steps } => steps
-                .iter()
-                .map(Move::id)
-                .collect::<Vec<_>>()
-                .join("+"),
+            Move::Combo { steps } => steps.iter().map(Move::id).collect::<Vec<_>>().join("+"),
         }
     }
 
@@ -244,11 +268,7 @@ impl Move {
                     format!("Turn on {what}")
                 }
             }
-            Move::Combo { steps } => steps
-                .iter()
-                .map(Move::label)
-                .collect::<Vec<_>>()
-                .join("; "),
+            Move::Combo { steps } => steps.iter().map(Move::label).collect::<Vec<_>>().join("; "),
         }
     }
 
@@ -467,5 +487,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn preset_default_options_match_cadical() {
+        let mut mismatches = Vec::new();
+
+        for preset in Preset::ALL {
+            let mut solver = rustsat_cadical::CaDiCaL::default();
+            let cfg = match preset {
+                Preset::Default => rustsat_cadical::Config::Default,
+                Preset::Plain => rustsat_cadical::Config::Plain,
+                Preset::Sat => rustsat_cadical::Config::Sat,
+                Preset::Unsat => rustsat_cadical::Config::Unsat,
+            };
+
+            solver.set_configuration(cfg).unwrap();
+
+            for (name, _) in OPTIONS {
+                let actual = solver.get_option(name).unwrap();
+                let normalized = i32::from(actual != 0);
+
+                if preset.default_option(name) != normalized {
+                    mismatches.push(format!(
+                        "preset={preset:?} option={name} expected={} actual={actual}",
+                        preset.default_option(name)
+                    ));
+                }
+            }
+        }
+
+        assert!(
+            mismatches.is_empty(),
+            "mismatches:\n{}",
+            mismatches.join("\n")
+        );
     }
 }

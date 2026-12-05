@@ -3,6 +3,37 @@ use std::fmt;
 
 pub const MAX_INPUTS: u8 = 6;
 
+const VAR_MASK: [u64; 6] = [
+    0xAAAA_AAAA_AAAA_AAAA,
+    0xCCCC_CCCC_CCCC_CCCC,
+    0xF0F0_F0F0_F0F0_F0F0,
+    0xFF00_FF00_FF00_FF00,
+    0xFFFF_0000_FFFF_0000,
+    0xFFFF_FFFF_0000_0000,
+];
+
+#[inline]
+fn flip_input(bits: u64, index: u8) -> u64 {
+    let m = VAR_MASK[index as usize];
+    let shift = 1u32 << index;
+
+    ((bits & m) >> shift) | ((bits & !m) << shift)
+}
+
+#[inline]
+fn swap_inputs(bits: u64, i: u8, j: u8) -> u64 {
+    if i == j {
+        return bits;
+    }
+
+    let (lo, hi) = if i < j { (i, j) } else { (j, i) };
+    let shift = (1u32 << hi) - (1u32 << lo);
+    let m10 = VAR_MASK[lo as usize] & !VAR_MASK[hi as usize];
+    let delta = ((bits >> shift) ^ bits) & m10;
+
+    bits ^ delta ^ (delta << shift)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Table {
     pub inputs: u8,
@@ -28,7 +59,10 @@ impl Table {
     }
 
     pub fn input(inputs: u8, index: u8) -> Self {
-        Table::from_fn(inputs, |row| row >> index & 1 == 1)
+        assert!(inputs <= MAX_INPUTS, "at most {MAX_INPUTS} inputs");
+        assert!(index < inputs, "input {index} out of range");
+
+        Table::new(inputs, VAR_MASK[index as usize])
     }
 
     pub fn rows(&self) -> u32 {
@@ -76,9 +110,14 @@ impl Table {
     }
 
     pub fn depends_on(&self, index: u8) -> bool {
-        (0..self.rows())
-            .filter(|row| row >> index & 1 == 0)
-            .any(|row| self.get(row) != self.get(row | 1 << index))
+        if index >= self.inputs {
+            return false;
+        }
+
+        let m = VAR_MASK[index as usize] & mask(self.inputs);
+        let shift = 1u32 << index;
+
+        ((self.bits & !m) << shift) != (self.bits & m)
     }
 
     pub fn support(&self) -> u8 {
@@ -95,9 +134,10 @@ impl Table {
         }
 
         Table::from_fn(deps.len() as u8, |row| {
-            let full = deps.iter().enumerate().fold(0u32, |full, (to, &from)| {
-                full | ((row >> to & 1) << from)
-            });
+            let full = deps
+                .iter()
+                .enumerate()
+                .fold(0u32, |full, (to, &from)| full | ((row >> to & 1) << from));
 
             self.get(full)
         })
@@ -106,21 +146,10 @@ impl Table {
     pub fn swap(&self, i: u8, j: u8) -> Self {
         assert!(i < self.inputs && j < self.inputs, "input out of range");
 
-        if i == j {
-            return *self;
+        Table {
+            inputs: self.inputs,
+            bits: swap_inputs(self.bits, i, j),
         }
-
-        Table::from_fn(self.inputs, |row| {
-            let bi = row >> i & 1;
-            let bj = row >> j & 1;
-            let swapped = if bi == bj {
-                row
-            } else {
-                row ^ (1 << i) ^ (1 << j)
-            };
-
-            self.get(swapped)
-        })
     }
 
     pub fn symmetric_pairs(&self) -> Vec<(usize, usize)> {
@@ -141,6 +170,106 @@ impl Table {
         pairs
     }
 
+    pub fn adjacent_symmetric_pairs(&self) -> Vec<(usize, usize)> {
+        let mut pairs = Vec::new();
+        let mut seen = [false; MAX_INPUTS as usize];
+
+        for i in 0..self.inputs {
+            if seen[i as usize] || !self.depends_on(i) {
+                continue;
+            }
+
+            let mut prev = i;
+            seen[i as usize] = true;
+
+            for j in i + 1..self.inputs {
+                if !seen[j as usize] && self.depends_on(j) && self.swap(i, j) == *self {
+                    pairs.push((prev as usize, j as usize));
+                    seen[j as usize] = true;
+                    prev = j;
+                }
+            }
+        }
+
+        pairs
+    }
+
+    pub fn automorphisms(&self) -> Vec<[u8; MAX_INPUTS as usize]> {
+        let n = self.inputs as usize;
+        let mut found = Vec::new();
+        let mut c = [0usize; MAX_INPUTS as usize];
+        let mut perm = [0u8, 1, 2, 3, 4, 5];
+        let mut cur = self.bits;
+
+        found.push(perm);
+
+        let mut i = 0usize;
+        while i < n {
+            if c[i] < i {
+                let a = if i.is_multiple_of(2) { 0 } else { c[i] };
+
+                cur = swap_inputs(cur, a as u8, i as u8);
+                perm.swap(a, i);
+
+                if cur == self.bits {
+                    found.push(perm);
+                }
+
+                c[i] += 1;
+                i = 0;
+            } else {
+                c[i] = 0;
+                i += 1;
+            }
+        }
+
+        found
+    }
+
+    pub fn gate0_orbit_blocked(&self) -> Vec<(usize, usize)> {
+        if self.inputs < 2 {
+            return Vec::new();
+        }
+
+        let auts = self.automorphisms();
+
+        if auts.len() <= 1 {
+            return Vec::new();
+        }
+
+        let n = self.inputs as usize;
+        let mut blocked = Vec::new();
+
+        for a in 0..n {
+            for b in a + 1..n {
+                let smaller = auts.iter().any(|perm| {
+                    let pa = perm[a] as usize;
+                    let pb = perm[b] as usize;
+                    let (x, y) = if pa < pb { (pa, pb) } else { (pb, pa) };
+
+                    (y, x) < (b, a)
+                });
+
+                if smaller {
+                    blocked.push((a, b));
+                }
+            }
+        }
+
+        blocked
+    }
+
+    pub fn complement_symmetric(&self) -> bool {
+        if self.inputs == 0 {
+            return true;
+        }
+
+        let m = mask(self.inputs);
+        let flipped = self.bits.reverse_bits() >> (64 - self.rows());
+
+        flipped == self.bits || flipped == (!self.bits & m)
+    }
+
     pub fn transform(&self, order: &[u8], flips: u32, negate: bool) -> Self {
         Table::from_fn(self.inputs, |row| {
             let source = order.iter().enumerate().fold(0u32, |source, (to, &from)| {
@@ -152,22 +281,59 @@ impl Table {
     }
 
     pub fn npn(&self) -> Self {
-        let orders = permutations(self.inputs);
-        let mut best = *self;
+        if self.inputs == 0 {
+            return Table::new(0, 0);
+        }
 
-        for order in &orders {
-            for flips in 0..1u32 << self.inputs {
-                for negate in [false, true] {
-                    let candidate = self.transform(order, flips, negate);
+        let n = self.inputs as usize;
+        let m = mask(self.inputs);
+        let flips = 1u32 << self.inputs;
+        let mut best = self.bits.min(!self.bits & m);
 
-                    if candidate.bits < best.bits {
-                        best = candidate;
-                    }
+        let check_flips = |base: u64, best: &mut u64| {
+            let mut flipped = base;
+            let mut local = flipped.min(!flipped & m);
+
+            for step in 1..flips {
+                flipped = flip_input(flipped, step.trailing_zeros() as u8);
+
+                let candidate = flipped.min(!flipped & m);
+
+                if candidate < local {
+                    local = candidate;
                 }
+            }
+
+            if local < *best {
+                *best = local;
+            }
+        };
+
+        let mut c = [0usize; MAX_INPUTS as usize];
+        let mut cur = self.bits;
+
+        check_flips(cur, &mut best);
+
+        let mut i = 0usize;
+        while i < n {
+            if c[i] < i {
+                let a = if i.is_multiple_of(2) { 0 } else { c[i] };
+
+                cur = swap_inputs(cur, a as u8, i as u8);
+                check_flips(cur, &mut best);
+
+                c[i] += 1;
+                i = 0;
+            } else {
+                c[i] = 0;
+                i += 1;
             }
         }
 
-        best
+        Table {
+            inputs: self.inputs,
+            bits: best,
+        }
     }
 
     pub fn restrict(&self, index: u8, value: bool) -> Self {
@@ -320,8 +486,74 @@ mod tests {
     fn symmetric_pairs_finds_transpositions() {
         let mod3 = Table::from_fn(4, |row| row.count_ones() % 3 == 0);
         assert_eq!(mod3.symmetric_pairs().len(), 6);
+        assert_eq!(
+            mod3.adjacent_symmetric_pairs(),
+            vec![(0, 1), (1, 2), (2, 3)]
+        );
 
         let x0_and_x1 = Table::from_fn(3, |row| row & 0b011 == 0b011);
         assert_eq!(x0_and_x1.symmetric_pairs(), vec![(0, 1)]);
+        assert_eq!(x0_and_x1.adjacent_symmetric_pairs(), vec![(0, 1)]);
+    }
+
+    #[test]
+    fn fast_npn_matches_exhaustive_transform() {
+        let brute = |table: Table| {
+            let orders = permutations(table.inputs);
+            let mut best = table;
+            for order in &orders {
+                for flips in 0..1u32 << table.inputs {
+                    for negate in [false, true] {
+                        let cand = table.transform(order, flips, negate);
+                        if cand.bits < best.bits {
+                            best = cand;
+                        }
+                    }
+                }
+            }
+            best
+        };
+
+        for sample in [
+            Table::new(2, 0b0110),
+            Table::new(3, 0xca),
+            Table::new(4, 0x6996),
+            Table::new(4, 0x17e8),
+            Table::from_fn(5, |row| row.count_ones() % 3 == 0),
+            Table::from_fn(5, |row| {
+                [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31].contains(&row)
+            }),
+        ] {
+            assert_eq!(sample.npn(), brute(sample), "{sample}");
+        }
+    }
+
+    #[test]
+    fn automorphisms_and_complement_symmetry_capture_non_transposition_structure() {
+        let edges: [(u32, u32); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+        let edge = |row: u32, a: u32, b: u32| {
+            let at = edges
+                .iter()
+                .position(|&(x, y)| (x, y) == (a.min(b), a.max(b)))
+                .unwrap();
+            row >> at & 1 == 1
+        };
+        let triangle = Table::from_fn(6, |row| {
+            [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
+                .iter()
+                .any(|&(a, b, c)| edge(row, a, b) && edge(row, b, c) && edge(row, a, c))
+        });
+
+        assert!(triangle.symmetric_pairs().is_empty());
+        assert_eq!(triangle.automorphisms().len(), 24);
+        assert_eq!(triangle.gate0_orbit_blocked().len(), 13);
+
+        let mod3_6 = Table::from_fn(6, |row| row.count_ones() % 3 == 0);
+        let mod3_5 = Table::from_fn(5, |row| row.count_ones() % 3 == 0);
+        let maj5 = Table::from_fn(5, |row| row.count_ones() >= 3);
+
+        assert!(mod3_6.complement_symmetric());
+        assert!(!mod3_5.complement_symmetric());
+        assert!(maj5.complement_symmetric());
     }
 }

@@ -8,6 +8,9 @@ const BREAKS: [keyof Method["breaks"], string][] = [
 	["opOrder", "Same-input ops in order"],
 	["symmetry", "Symmetric inputs in order"],
 	["pairCuts", "Two-input restriction cuts"],
+	["automorphism", "Canonical first gate orbit"],
+	["dualOp", "No redundant dual first op"],
+	["cascadeCuts", "Cascading gate-elimination cuts"],
 ];
 
 const OPTIONS: Record<string, string> = {
@@ -17,6 +20,7 @@ const OPTIONS: Record<string, string> = {
 	subsume: "subsumption",
 	congruence: "congruence closure",
 	sweep: "SAT sweeping",
+	factor: "bounded variable addition",
 	walk: "local search",
 	chrono: "chronological backtracking",
 	stabilize: "stabilizing phases",
@@ -41,17 +45,27 @@ export type PairSide = "win" | "loss" | "tie";
 
 const MIN_REL_DIFF = 0.02;
 
+function compareMetric(before: number, after: number): PairSide {
+	const delta = Math.abs(before - after);
+	const scale = Math.max(before, after);
+	const significant = scale < 50 ? delta > 0 : delta / scale >= MIN_REL_DIFF;
+
+	if (!significant) return "tie";
+
+	return after < before ? "win" : "loss";
+}
+
 export function side(pair: Pair): PairSide {
+	if (pair.afterFound && !pair.beforeFound) return "win";
+
+	if (pair.beforeFound && !pair.afterFound) return "loss";
+
+	if (pair.beforeFound && pair.afterFound) {
+		return compareMetric(pair.beforeMillis, pair.afterMillis);
+	}
+
 	if (pair.before !== null && pair.after !== null) {
-		const delta = Math.abs(pair.before - pair.after);
-		const scale = Math.max(pair.before, pair.after);
-		const significant = scale < 50 ? delta > 0 : delta / scale >= MIN_REL_DIFF;
-
-		if (!significant) return "tie";
-
-		if (pair.after < pair.before) return "win";
-
-		return "loss";
+		return compareMetric(pair.before, pair.after);
 	}
 
 	if (pair.after !== null) return "win";

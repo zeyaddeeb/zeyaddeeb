@@ -1,6 +1,6 @@
 use crate::{
     circuit::Circuit,
-    families::catalog,
+    families::catalog_ref,
     improve::Trial,
     lab::{known, Known, Lab, Working},
     method::Method,
@@ -77,6 +77,8 @@ struct Overview {
     studies: Vec<StudyView>,
     method: Method,
     trials: Vec<Trial>,
+    total_trials: u64,
+    kept_trials: u64,
     moves: Vec<MoveView>,
     next_trial_millis: u64,
 }
@@ -100,142 +102,159 @@ pub fn router(lab: Arc<Lab>) -> Router {
 }
 
 async fn overview(State(lab): State<Arc<Lab>>) -> Json<Overview> {
-    let record = lab.record();
-    let entries = catalog();
+    let entries = catalog_ref();
+    let working = lab.working();
+    let workers = lab.workers;
+    let trial_every = lab.trial_every;
 
-    let lemmas = record.lemmas.len();
-    let method = record.method();
-    let last_trial = record.trials.last().map_or(0, |t| t.millis);
-    let next_trial_millis = lab
-        .trial_every
-        .max(2 * last_trial)
-        .saturating_sub(record.since_trial_millis);
+    let body = lab.with_record(|record| {
+        let lemmas = record.lemmas.len();
+        let method = record.method();
+        let last_trial = record.trials.last().map_or(0, |t| t.millis);
+        let next_trial_millis = trial_every
+            .max(2 * last_trial)
+            .saturating_sub(record.since_trial_millis);
 
-    let moves = record
-        .moves
-        .iter()
-        .map(|(id, stats)| MoveView {
-            id: id.clone(),
-            label: record
-                .trials
-                .iter()
-                .rev()
-                .find(|t| &t.change == id)
-                .map_or_else(|| id.clone(), |t| t.label.clone()),
-            tried: stats.tried,
-            kept: stats.kept,
-        })
-        .collect();
+        let moves = record
+            .moves
+            .iter()
+            .map(|(id, stats)| MoveView {
+                id: id.clone(),
+                label: if stats.label.is_empty() {
+                    record
+                        .trials
+                        .iter()
+                        .rev()
+                        .find(|t| &t.change == id)
+                        .map_or_else(|| id.clone(), |t| t.label.clone())
+                } else {
+                    stats.label.clone()
+                },
+                tried: stats.tried,
+                kept: stats.kept,
+            })
+            .collect();
 
-    let trials = record
-        .trials
-        .iter()
-        .rev()
-        .take(SHOWN_TRIALS)
-        .rev()
-        .cloned()
-        .collect();
+        let trials = record
+            .trials
+            .iter()
+            .rev()
+            .take(SHOWN_TRIALS)
+            .rev()
+            .cloned()
+            .collect();
 
-    let studies = record
-        .studies
-        .into_iter()
-        .map(|study| {
-            let entry = entries.iter().find(|e| e.id == study.id);
-            let served = study
-                .purpose
-                .as_ref()
-                .and_then(|purpose| entries.iter().find(|e| &e.id == purpose));
+        let total_trials = record.total_trials.max(record.trials.len() as u64);
+        let kept_trials = record
+            .kept_trials
+            .max(record.trials.iter().filter(|t| t.kept).count() as u64);
 
-            let rungs = study
-                .attempts
-                .iter()
-                .map(|stamped| {
-                    let attempt = &stamped.attempt;
-                    let (verdict, lemmas, bytes, check_millis, reason) = match &attempt.outcome {
-                        Outcome::Impossible { proof } => {
-                            ("no", proof.lemmas, proof.bytes, proof.check_millis, None)
+        let studies = record
+            .studies
+            .iter()
+            .map(|study| {
+                let entry = entries.iter().find(|e| e.id == study.id);
+                let served = study
+                    .purpose
+                    .as_ref()
+                    .and_then(|purpose| entries.iter().find(|e| &e.id == purpose));
+
+                let rungs = study
+                    .attempts
+                    .iter()
+                    .map(|stamped| {
+                        let attempt = &stamped.attempt;
+                        let (verdict, lemmas, bytes, check_millis, reason) = match &attempt.outcome
+                        {
+                            Outcome::Impossible { proof } => {
+                                ("no", proof.lemmas, proof.bytes, proof.check_millis, None)
+                            }
+                            Outcome::Found { .. } => ("yes", 0, 0, 0, None),
+                            Outcome::Unknown { reason } => ("open", 0, 0, 0, Some(reason.clone())),
+                        };
+
+                        Rung {
+                            at: stamped.at,
+                            gates: attempt.gates,
+                            verdict,
+                            lemmas,
+                            bytes,
+                            millis: attempt.millis,
+                            check_millis,
+                            limit_seconds: stamped.limit_seconds,
+                            reason,
+                            cuts: attempt.cuts.clone(),
+                            pair_cuts: attempt.pair_cuts.clone(),
                         }
-                        Outcome::Found { .. } => ("yes", 0, 0, 0, None),
-                        Outcome::Unknown { reason } => ("open", 0, 0, 0, Some(reason.clone())),
-                    };
+                    })
+                    .collect();
 
-                    Rung {
-                        at: stamped.at,
-                        gates: attempt.gates,
-                        verdict,
-                        lemmas,
-                        bytes,
-                        millis: attempt.millis,
-                        check_millis,
-                        limit_seconds: stamped.limit_seconds,
-                        reason,
-                        cuts: attempt.cuts.clone(),
-                        pair_cuts: attempt.pair_cuts.clone(),
-                    }
-                })
-                .collect();
-
-            let (family, title, rule) = match (entry, served) {
-                (Some(entry), _) => (
-                    entry.family.to_string(),
-                    entry.title.to_string(),
-                    entry.rule.to_string(),
-                ),
-                (None, Some(served)) => (
-                    "auxiliary".to_string(),
-                    format!("Piece of {}", served.title.to_lowercase()),
-                    format!(
-                        "{} with one input fixed, solved first so its size can bound the original.",
-                        served.title
+                let (family, title, rule) = match (entry, served) {
+                    (Some(entry), _) => (
+                        entry.family.to_string(),
+                        entry.title.to_string(),
+                        entry.rule.to_string(),
                     ),
-                ),
-                (None, None) => (
-                    "auxiliary".to_string(),
-                    "Auxiliary".to_string(),
-                    "Solved first to bound a larger function.".to_string(),
-                ),
-            };
+                    (None, Some(served)) => (
+                        "auxiliary".to_string(),
+                        format!("Piece of {}", served.title.to_lowercase()),
+                        format!(
+                            "{} with one input fixed, solved first so its size can bound the original.",
+                            served.title
+                        ),
+                    ),
+                    (None, None) => (
+                        "auxiliary".to_string(),
+                        "Auxiliary".to_string(),
+                        "Solved first to bound a larger function.".to_string(),
+                    ),
+                };
 
-            StudyView {
-                family,
-                title,
-                rule,
-                purpose: study.purpose.clone(),
-                inputs: study.table.inputs,
-                table: study.table.hex(),
-                known: known(&study.id),
-                id: study.id,
-                lower: study.lower,
-                size: study.size,
-                circuit: study.circuit,
-                limit_seconds: study.limit_seconds,
-                proof: study.proof,
-                rungs,
-            }
-        })
-        .collect();
+                StudyView {
+                    family,
+                    title,
+                    rule,
+                    purpose: study.purpose.clone(),
+                    inputs: study.table.inputs,
+                    table: study.table.hex(),
+                    known: known(&study.id),
+                    id: study.id.clone(),
+                    lower: study.lower,
+                    size: study.size,
+                    circuit: study.circuit.clone(),
+                    limit_seconds: study.limit_seconds,
+                    proof: study.proof.clone(),
+                    rungs,
+                }
+            })
+            .collect();
 
-    Json(Overview {
-        started: record.started,
-        workers: lab.workers,
-        calibration: record.calibration.map(|c| CalibrationView {
-            at: c.at,
-            matches: c.matches,
-            by_size: c.census.by_size,
-            expected: c.expected,
-            classes: c.census.classes,
-            functions: c.census.functions,
-            lemmas: c.census.lemmas,
-            millis: c.census.millis,
-        }),
-        working: lab.working(),
-        lemmas,
-        studies,
-        method,
-        trials,
-        moves,
-        next_trial_millis,
-    })
+        Overview {
+            started: record.started,
+            workers,
+            calibration: record.calibration.as_ref().map(|c| CalibrationView {
+                at: c.at,
+                matches: c.matches,
+                by_size: c.census.by_size.clone(),
+                expected: c.expected.clone(),
+                classes: c.census.classes,
+                functions: c.census.functions,
+                lemmas: c.census.lemmas,
+                millis: c.census.millis,
+            }),
+            working,
+            lemmas,
+            studies,
+            method,
+            trials,
+            total_trials,
+            kept_trials,
+            moves,
+            next_trial_millis,
+        }
+    });
+
+    Json(body)
 }
 
 pub fn proof_name(name: &str) -> bool {
@@ -265,20 +284,26 @@ async fn proof(State(lab): State<Arc<Lab>>, Path(name): Path<String>) -> Respons
     }
 
     match tokio::fs::File::open(lab.proofs().join(&name)).await {
-        Ok(file) => (
-            [
-                (
-                    header::CONTENT_TYPE,
-                    "text/plain; charset=utf-8".to_string(),
-                ),
-                (
-                    header::CONTENT_DISPOSITION,
-                    format!("attachment; filename=\"{name}\""),
-                ),
-            ],
-            Body::from_stream(ReaderStream::new(file)),
-        )
-            .into_response(),
+        Ok(file) => {
+            let mut headers = axum::http::HeaderMap::new();
+            headers.insert(
+                header::CONTENT_TYPE,
+                header::HeaderValue::from_static("text/plain; charset=utf-8"),
+            );
+            if let Ok(value) =
+                header::HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
+            {
+                headers.insert(header::CONTENT_DISPOSITION, value);
+            }
+            if let Ok(meta) = file.metadata().await {
+                headers.insert(
+                    header::CONTENT_LENGTH,
+                    header::HeaderValue::from(meta.len()),
+                );
+            }
+
+            (headers, Body::from_stream(ReaderStream::new(file))).into_response()
+        }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }

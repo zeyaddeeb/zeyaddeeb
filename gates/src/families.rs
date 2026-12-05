@@ -1,5 +1,6 @@
 use crate::table::Table;
 use serde::Serialize;
+use std::sync::OnceLock;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,10 +33,8 @@ fn connected(row: u32) -> bool {
     let mut reached = 1u32;
 
     for _ in 0..4 {
-        for &(a, b) in &EDGES {
-            if row >> EDGES.iter().position(|&e| e == (a, b)).unwrap_or(0) & 1 == 1
-                && (reached >> a & 1 == 1 || reached >> b & 1 == 1)
-            {
+        for (idx, &(a, b)) in EDGES.iter().enumerate() {
+            if row >> idx & 1 == 1 && (reached >> a & 1 == 1 || reached >> b & 1 == 1) {
                 reached |= 1 << a | 1 << b;
             }
         }
@@ -63,7 +62,17 @@ fn prime(value: u32) -> bool {
             .all(|d| !value.is_multiple_of(d))
 }
 
+pub fn catalog_ref() -> &'static [Explicit] {
+    static CATALOG: OnceLock<Vec<Explicit>> = OnceLock::new();
+
+    CATALOG.get_or_init(build_catalog)
+}
+
 pub fn catalog() -> Vec<Explicit> {
+    catalog_ref().to_vec()
+}
+
+fn build_catalog() -> Vec<Explicit> {
     let mut all = Vec::new();
 
     let mut add = |family: &'static str,

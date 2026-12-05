@@ -1,15 +1,29 @@
-FROM rust:bookworm AS builder
+FROM rust:bookworm AS chef
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     clang \
     libclang-dev \
     && rm -rf /var/lib/apt/lists/*
 
+RUN cargo install cargo-chef --locked
+
 WORKDIR /app
+
+FROM chef AS planner
 
 COPY . .
 
-RUN cargo build --locked --release
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
+
+COPY --from=planner /app/recipe.json recipe.json
+
+RUN cargo chef cook --release --locked --bin gates --recipe-path recipe.json
+
+COPY . .
+
+RUN cargo build --locked --release --bin gates
 
 FROM debian:bookworm-slim AS base
 

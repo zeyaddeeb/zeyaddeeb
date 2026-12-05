@@ -1,8 +1,52 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
     io::{BufRead, Write},
+    time::Instant,
 };
+
+#[derive(Default)]
+struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+        x ^ (x >> 33)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        for &b in bytes {
+            h = h.wrapping_mul(0x517c_c1b7_2722_0a95) ^ u64::from(b);
+        }
+        self.0 = h;
+    }
+
+    fn write_i64(&mut self, i: i64) {
+        self.0 = i as u64;
+    }
+}
+
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<IdHasher>>;
+
+pub trait ProofSink: Write {
+    fn overflowed(&self) -> bool {
+        false
+    }
+}
+
+impl ProofSink for Vec<u8> {}
+
+impl<W: ProofSink + ?Sized> ProofSink for &mut W {
+    fn overflowed(&self) -> bool {
+        (**self).overflowed()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -10,6 +54,8 @@ pub struct Checked {
     pub lemmas: u64,
     pub deletions: u64,
     pub hints: u64,
+    #[serde(default)]
+    pub check_millis: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,6 +72,7 @@ struct Assignment {
 }
 
 impl Assignment {
+    #[inline]
     fn value(&self, literal: i32) -> Value {
         let var = literal.unsigned_abs() as usize;
 
@@ -36,6 +83,7 @@ impl Assignment {
         }
     }
 
+    #[inline]
     fn make_true(&mut self, literal: i32) -> bool {
         match self.value(literal) {
             Value::True => true,
@@ -55,11 +103,23 @@ impl Assignment {
         }
     }
 
-    fn clear(&mut self) {
-        for var in self.trail.drain(..) {
+    #[inline]
+    fn truncate(&mut self, len: usize) {
+        for var in self.trail.drain(len..) {
             self.values[var] = None;
         }
     }
+
+    #[inline]
+    fn clear(&mut self) {
+        self.truncate(0);
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Span {
+    start: u32,
+    len: u32,
 }
 
 fn sorted(clause: &[i32]) -> Vec<i32> {
@@ -70,30 +130,49 @@ fn sorted(clause: &[i32]) -> Vec<i32> {
     clause
 }
 
-pub struct Checker<W: Write> {
+pub struct Checker<W: ProofSink> {
     expected: Vec<Vec<i32>>,
+    expected_count: usize,
     originals: usize,
-    clauses: HashMap<i64, Vec<i32>>,
-    renamed: HashMap<i64, u64>,
+    arena: Vec<i32>,
+    live_lits: usize,
+    clauses: FastMap<i64, Span>,
+    renamed: FastMap<i64, u64>,
+    pending_deletes: Vec<u64>,
     newest: u64,
     assignment: Assignment,
     out: Option<W>,
+    overflowed: bool,
     checked: Checked,
+    check_nanos: u64,
     refuted: bool,
     fault: Option<String>,
 }
 
-impl<W: Write> Checker<W> {
+impl<W: ProofSink> Checker<W> {
     pub fn new(expected: &[Vec<i32>], out: Option<W>) -> Self {
+        let expected_count = expected.len();
+        let initial_lits: usize = expected.iter().map(Vec::len).sum();
+
         Checker {
             expected: expected.iter().map(|clause| sorted(clause)).collect(),
+            expected_count,
             originals: 0,
-            clauses: HashMap::new(),
-            renamed: HashMap::new(),
-            newest: expected.len() as u64,
+            arena: Vec::with_capacity(initial_lits.max(1024)),
+            live_lits: 0,
+            clauses: FastMap::with_capacity_and_hasher(expected_count * 2, Default::default()),
+            renamed: if out.is_some() {
+                FastMap::with_capacity_and_hasher(expected_count * 2, Default::default())
+            } else {
+                FastMap::default()
+            },
+            pending_deletes: Vec::new(),
+            newest: expected_count as u64,
             assignment: Assignment::default(),
             out,
+            overflowed: false,
             checked: Checked::default(),
+            check_nanos: 0,
             refuted: false,
             fault: None,
         }
@@ -103,6 +182,46 @@ impl<W: Write> Checker<W> {
         if self.fault.is_none() {
             self.fault = Some(fault);
         }
+    }
+
+    fn compact(&mut self) {
+        let mut next = Vec::with_capacity(self.live_lits.max(1024));
+
+        for span in self.clauses.values_mut() {
+            let start = span.start as usize;
+            let len = span.len as usize;
+            let new_start = next.len() as u32;
+
+            next.extend_from_slice(&self.arena[start..start + len]);
+            span.start = new_start;
+        }
+
+        self.arena = next;
+    }
+
+    fn insert_clause(&mut self, id: i64, lits: &[i32]) {
+        if self.arena.len().saturating_add(lits.len()) > u32::MAX as usize
+            || self.arena.len() > 2 * self.live_lits.max(65_536)
+        {
+            self.compact();
+        }
+
+        let start = self.arena.len() as u32;
+        self.arena.extend_from_slice(lits);
+        self.live_lits += lits.len();
+        self.clauses.insert(
+            id,
+            Span {
+                start,
+                len: lits.len() as u32,
+            },
+        );
+    }
+
+    fn note_overflow(&mut self) {
+        self.overflowed = true;
+        self.renamed = FastMap::default();
+        self.pending_deletes.clear();
     }
 
     pub fn original(&mut self, id: i64, clause: &[i32]) {
@@ -123,11 +242,15 @@ impl<W: Write> Checker<W> {
 
         self.originals += 1;
 
-        if self.out.is_some() {
+        if self.originals == self.expected_count {
+            self.expected = Vec::new();
+        }
+
+        if self.out.is_some() && !self.overflowed {
             self.renamed.insert(id, self.originals as u64);
         }
 
-        self.clauses.insert(id, clause.to_vec());
+        self.insert_clause(id, clause);
     }
 
     pub fn derived(&mut self, id: i64, lemma: &[i32], hints: &[i64]) {
@@ -135,54 +258,119 @@ impl<W: Write> Checker<W> {
             return;
         }
 
+        let began = Instant::now();
+
         if self.clauses.contains_key(&id) {
+            self.check_nanos = self
+                .check_nanos
+                .saturating_add(began.elapsed().as_nanos() as u64);
+
             return self.fail(format!("clause {id} is derived twice"));
         }
 
-        let verdict = implied(lemma, hints, &self.clauses, &mut self.assignment);
+        let verdict = implied(
+            lemma,
+            hints,
+            &self.clauses,
+            &self.arena,
+            &mut self.assignment,
+        );
 
         self.assignment.clear();
 
         if let Err(fault) = verdict {
+            self.check_nanos = self
+                .check_nanos
+                .saturating_add(began.elapsed().as_nanos() as u64);
+
             return self.fail(format!("lemma {id}: {fault}"));
         }
 
+        let prev_newest = self.newest;
         self.newest += 1;
         self.checked.lemmas += 1;
         self.checked.hints += hints.len() as u64;
 
-        if let Some(out) = self.out.as_mut() {
-            if !lemma.is_empty() {
-                self.renamed.insert(id, self.newest);
-            }
+        if !self.overflowed {
+            if let Some(out) = self.out.as_mut() {
+                if out.overflowed() {
+                    self.note_overflow();
+                } else {
+                    if !lemma.is_empty() {
+                        self.renamed.insert(id, self.newest);
+                    }
 
-            let renamed = &self.renamed;
-            let write_result = (|| -> std::io::Result<()> {
-                write!(out, "{}", self.newest)?;
+                    let renamed = &self.renamed;
+                    let pending_deletes = &mut self.pending_deletes;
+                    let newest = self.newest;
 
-                for literal in lemma {
-                    write!(out, " {literal}")?;
+                    let write_result = (|| -> std::io::Result<()> {
+                        if !pending_deletes.is_empty() {
+                            write!(out, "{prev_newest} d")?;
+
+                            for &del in pending_deletes.iter() {
+                                write!(out, " {del}")?;
+                            }
+
+                            out.write_all(b" 0\n")?;
+                            pending_deletes.clear();
+                        }
+
+                        if out.overflowed() {
+                            return Ok(());
+                        }
+
+                        write!(out, "{newest}")?;
+
+                        for literal in lemma {
+                            write!(out, " {literal}")?;
+                        }
+
+                        out.write_all(b" 0")?;
+
+                        for &hint in hints {
+                            let abs = hint.abs();
+                            let Some(&mapped) = renamed.get(&abs) else {
+                                return Err(std::io::Error::new(
+                                    std::io::ErrorKind::InvalidData,
+                                    format!("hint {hint} has no renamed id"),
+                                ));
+                            };
+
+                            if hint < 0 {
+                                write!(out, " -{mapped}")?;
+                            } else {
+                                write!(out, " {mapped}")?;
+                            }
+                        }
+
+                        out.write_all(b" 0\n")
+                    })();
+
+                    if let Err(error) = write_result {
+                        self.check_nanos = self
+                            .check_nanos
+                            .saturating_add(began.elapsed().as_nanos() as u64);
+
+                        return self.fail(format!("could not write the proof: {error}"));
+                    }
+
+                    if out.overflowed() {
+                        self.note_overflow();
+                    }
                 }
-
-                out.write_all(b" 0")?;
-
-                for hint in hints {
-                    write!(out, " {}", renamed.get(hint).copied().unwrap_or_default())?;
-                }
-
-                out.write_all(b" 0\n")
-            })();
-
-            if let Err(error) = write_result {
-                return self.fail(format!("could not write the proof: {error}"));
             }
         }
 
         if lemma.is_empty() {
             self.refuted = true;
         } else {
-            self.clauses.insert(id, lemma.to_vec());
+            self.insert_clause(id, lemma);
         }
+
+        self.check_nanos = self
+            .check_nanos
+            .saturating_add(began.elapsed().as_nanos() as u64);
     }
 
     pub fn delete(&mut self, id: i64) {
@@ -190,12 +378,13 @@ impl<W: Write> Checker<W> {
             return;
         }
 
-        if self.clauses.remove(&id).is_some() {
+        if let Some(span) = self.clauses.remove(&id) {
+            self.live_lits = self.live_lits.saturating_sub(span.len as usize);
             self.checked.deletions += 1;
 
-            if let (Some(out), Some(renamed)) = (self.out.as_mut(), self.renamed.remove(&id)) {
-                if let Err(error) = writeln!(out, "{} d {} 0", self.newest, renamed) {
-                    self.fail(format!("could not write the proof: {error}"));
+            if !self.overflowed && self.out.is_some() {
+                if let Some(renamed) = self.renamed.remove(&id) {
+                    self.pending_deletes.push(renamed);
                 }
             }
         }
@@ -217,16 +406,15 @@ impl<W: Write> Checker<W> {
         (self.verdict(), out)
     }
 
-    fn verdict(self) -> Result<Checked, String> {
+    fn verdict(mut self) -> Result<Checked, String> {
         if let Some(fault) = self.fault {
             return Err(fault);
         }
 
-        if self.originals != self.expected.len() {
+        if self.originals != self.expected_count {
             return Err(format!(
                 "the solver saw {} of {} clauses",
-                self.originals,
-                self.expected.len()
+                self.originals, self.expected_count
             ));
         }
 
@@ -234,14 +422,155 @@ impl<W: Write> Checker<W> {
             return Err("the proof never derives the empty clause".into());
         }
 
+        self.checked.check_millis = self.check_nanos / 1_000_000;
+
         Ok(self.checked)
     }
+}
+
+#[inline]
+fn propagate_hint(
+    hint: i64,
+    clauses: &FastMap<i64, Span>,
+    arena: &[i32],
+    assignment: &mut Assignment,
+) -> Result<bool, String> {
+    if hint <= 0 {
+        return Err(format!("invalid positive hint {hint}"));
+    }
+
+    let span = clauses
+        .get(&hint)
+        .ok_or_else(|| format!("hint {hint} names no live clause"))?;
+
+    let clause = &arena[span.start as usize..(span.start + span.len) as usize];
+    let mut open = None;
+    let mut unset = 0;
+
+    for &literal in clause {
+        match assignment.value(literal) {
+            Value::True => return Ok(false),
+            Value::Unset => {
+                unset += 1;
+                open = Some(literal);
+            }
+            Value::False => {}
+        }
+    }
+
+    match (unset, open) {
+        (0, _) => Ok(true),
+        (1, Some(literal)) => {
+            assignment.make_true(literal);
+            Ok(false)
+        }
+        _ => Err(format!("hint {hint} is not unit under the assignment")),
+    }
+}
+
+fn check_rat(
+    lemma: &[i32],
+    hints: &[i64],
+    first_neg: usize,
+    clauses: &FastMap<i64, Span>,
+    arena: &[i32],
+    assignment: &mut Assignment,
+) -> Result<(), String> {
+    let Some(&pivot) = lemma.first() else {
+        return Err("RAT step cannot derive the empty clause".into());
+    };
+    let neg_pivot = -pivot;
+    let base_len = assignment.trail.len();
+    let mut covered = Vec::new();
+    let mut idx = first_neg;
+
+    while idx < hints.len() {
+        let neg = hints[idx];
+        if neg >= 0 {
+            return Err(format!("expected negative RAT hint, got {neg}"));
+        }
+
+        let target_id = -neg;
+        idx += 1;
+
+        let start_extra = idx;
+        while idx < hints.len() && hints[idx] > 0 {
+            idx += 1;
+        }
+        let extra = &hints[start_extra..idx];
+
+        let span = clauses
+            .get(&target_id)
+            .ok_or_else(|| format!("RAT hint {target_id} names no live clause"))?;
+        let target_clause = &arena[span.start as usize..(span.start + span.len) as usize];
+
+        if !target_clause.contains(&neg_pivot) {
+            return Err(format!(
+                "RAT hint {target_id} does not contain negated pivot {neg_pivot}"
+            ));
+        }
+
+        assignment.truncate(base_len);
+
+        let mut conflicted = false;
+
+        for &q in target_clause {
+            if q == neg_pivot {
+                continue;
+            }
+            if !assignment.make_true(-q) {
+                conflicted = true;
+                break;
+            }
+        }
+
+        if !conflicted {
+            for &hint in extra {
+                if propagate_hint(hint, clauses, arena, assignment)? {
+                    conflicted = true;
+                    break;
+                }
+            }
+        }
+
+        if !conflicted {
+            return Err(format!(
+                "RAT hints for clause {target_id} end without a conflict"
+            ));
+        }
+
+        covered.push(target_id);
+    }
+
+    assignment.truncate(base_len);
+    covered.sort_unstable();
+
+    for (&cid, &span) in clauses {
+        let clause = &arena[span.start as usize..(span.start + span.len) as usize];
+
+        if !clause.contains(&neg_pivot) || covered.binary_search(&cid).is_ok() {
+            continue;
+        }
+
+        let blocked = clause
+            .iter()
+            .any(|&q| q != neg_pivot && assignment.value(q) == Value::True);
+
+        if !blocked {
+            return Err(format!(
+                "RAT step omits live clause {cid} containing {neg_pivot}"
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 fn implied(
     lemma: &[i32],
     hints: &[i64],
-    clauses: &HashMap<i64, Vec<i32>>,
+    clauses: &FastMap<i64, Span>,
+    arena: &[i32],
     assignment: &mut Assignment,
 ) -> Result<(), String> {
     for &literal in lemma {
@@ -250,45 +579,22 @@ fn implied(
         }
     }
 
-    for &hint in hints {
-        if hint < 0 {
-            return Err("RAT steps are not accepted".into());
+    let first_neg = hints.iter().position(|&h| h < 0);
+    let rup_end = first_neg.unwrap_or(hints.len());
+
+    for &hint in &hints[..rup_end] {
+        if propagate_hint(hint, clauses, arena, assignment)? {
+            return Ok(());
         }
+    }
 
-        let clause = clauses
-            .get(&hint)
-            .ok_or_else(|| format!("hint {hint} names no live clause"))?;
+    if let Some(at) = first_neg {
+        return check_rat(lemma, hints, at, clauses, arena, assignment);
+    }
 
-        let mut open = None;
-        let mut unset = 0;
-        let mut satisfied = false;
-
-        for &literal in clause {
-            match assignment.value(literal) {
-                Value::True => {
-                    satisfied = true;
-
-                    break;
-                }
-                Value::Unset => {
-                    unset += 1;
-                    open = Some(literal);
-                }
-                Value::False => {}
-            }
-        }
-
-        if satisfied {
-            continue;
-        }
-
-        match (unset, open) {
-            (0, _) => return Ok(()),
-            (1, Some(literal)) => {
-                assignment.make_true(literal);
-            }
-            _ => return Err(format!("hint {hint} is not unit under the assignment")),
-        }
+    if !lemma.is_empty() && check_rat(lemma, hints, hints.len(), clauses, arena, assignment).is_ok()
+    {
+        return Ok(());
     }
 
     Err("the hints end without a conflict".into())
@@ -408,10 +714,21 @@ mod tests {
     }
 
     #[test]
-    fn rejects_rat_steps() {
+    fn validates_rat_steps_and_rejects_invalid_ones() {
         assert!(check(&all_four(), "5 1 0 -1 0\n".as_bytes())
             .unwrap_err()
             .contains("RAT"));
+
+        let proof = "5 3 -1 -2 0 0\n6 -3 1 0 -5 0\n7 -3 2 0 -5 0\n8 1 0 1 2 0\n9 0 8 3 4 0\n";
+        assert!(check(&all_four(), proof.as_bytes()).is_ok());
+
+        let rat_proof = "5 1 0 -3 1 -4 2 0\n6 0 5 3 4 0\n";
+        assert!(check(&all_four(), rat_proof.as_bytes()).is_ok());
+
+        let incomplete_rat = "5 1 0 -3 1 0\n6 0 5 3 4 0\n";
+        assert!(check(&all_four(), incomplete_rat.as_bytes())
+            .unwrap_err()
+            .contains("omits live clause 4"));
     }
 
     #[test]
@@ -459,7 +776,7 @@ mod tests {
     }
 
     #[test]
-    fn deletions_release_renamed_ids_and_outputless_skips_map() {
+    fn deletions_batch_and_release_renamed_ids_and_outputless_skips_map() {
         let mut written = Vec::new();
         let mut checker = Checker::new(&all_four(), Some(&mut written));
 
@@ -482,6 +799,10 @@ mod tests {
         checker.derived(20, &[], &[12, 13, 14]);
         assert_eq!(checker.renamed.len(), 3);
         assert!(checker.finish().is_ok());
+
+        let text = String::from_utf8(written).unwrap();
+        assert_eq!(text, "5 1 0 1 2 0\n5 d 1 2 0\n6 0 5 3 4 0\n");
+        assert!(check(&all_four(), text.as_bytes()).is_ok());
 
         let mut silent: Checker<Vec<u8>> = Checker::new(&all_four(), None);
 

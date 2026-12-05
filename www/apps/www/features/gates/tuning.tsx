@@ -15,7 +15,8 @@ export function Tuning({ lab }: { lab: Lab }) {
 	const trial =
 		trials.find((t) => t.number === picked) ?? trials.at(-1) ?? null;
 	const running = lab.working?.id.startsWith("trial-") ? lab.working : null;
-	const kept = trials.filter((t) => t.kept).length;
+	const kept = lab.keptTrials ?? trials.filter((t) => t.kept).length;
+	const total = lab.totalTrials ?? trials.length;
 
 	return (
 		<section className="gf-tuning" aria-labelledby="gf-tuning-title">
@@ -31,7 +32,7 @@ export function Tuning({ lab }: { lab: Lab }) {
 			<div className="gf-tuning-body">
 				<div className="gf-tuning-method">
 					<p className="gf-eyebrow">
-						Method {lab.method.version} · {kept} of {trials.length} changes kept
+						Method {lab.method.version} · {kept} of {total} changes kept
 					</p>
 					<ul className="gf-recipe">
 						{recipe(lab.method).map((part) => (

@@ -6,7 +6,9 @@ pub const PAIRS: usize = 8;
 pub const MINIMUM_PAIRS: usize = 4;
 pub const ALPHA: f64 = 0.1;
 pub const MIN_REL_DIFF: f64 = 0.02;
-pub const MAX_TIME_RATIO: f64 = 1.25;
+pub const MAX_TIME_RATIO: f64 = 1.10;
+pub const MIN_REL_TIME_DIFF: f64 = 0.20;
+pub const MIN_TIME_DIFF_MILLIS: u64 = 250;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +19,10 @@ pub struct Pair {
     pub after: Option<u64>,
     pub before_millis: u64,
     pub after_millis: u64,
+    #[serde(default)]
+    pub before_found: bool,
+    #[serde(default)]
+    pub after_found: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,25 +34,47 @@ pub enum Side {
 }
 
 impl Pair {
-    pub fn side(&self) -> Side {
-        match (self.before, self.after) {
-            (Some(before), Some(after)) => {
-                let delta = before.abs_diff(after);
-                let scale = before.max(after);
-                let significant = if scale < 50 {
-                    delta > 0
-                } else {
-                    (delta as f64) / (scale as f64) >= MIN_REL_DIFF
-                };
+    fn compare_metric(before: u64, after: u64) -> Side {
+        let delta = before.abs_diff(after);
+        let scale = before.max(after);
+        let significant = if scale < 50 {
+            delta > 0
+        } else {
+            (delta as f64) / (scale as f64) >= MIN_REL_DIFF
+        };
 
-                if !significant {
-                    Side::Tie
-                } else if after < before {
-                    Side::Win
-                } else {
-                    Side::Loss
-                }
-            }
+        if !significant {
+            Side::Tie
+        } else if after < before {
+            Side::Win
+        } else {
+            Side::Loss
+        }
+    }
+
+    fn compare_time(before: u64, after: u64) -> Side {
+        let delta = before.abs_diff(after);
+        let scale = before.max(after);
+
+        if delta < MIN_TIME_DIFF_MILLIS || (delta as f64) < (scale as f64) * MIN_REL_TIME_DIFF {
+            Side::Tie
+        } else if after < before {
+            Side::Win
+        } else {
+            Side::Loss
+        }
+    }
+
+    pub fn side(&self) -> Side {
+        match (self.before_found, self.after_found) {
+            (false, true) => return Side::Win,
+            (true, false) => return Side::Loss,
+            (true, true) => return Self::compare_time(self.before_millis, self.after_millis),
+            (false, false) => {}
+        }
+
+        match (self.before, self.after) {
+            (Some(before), Some(after)) => Self::compare_metric(before, after),
             (None, Some(_)) => Side::Win,
             (Some(_), None) => Side::Loss,
             (None, None) => Side::Tie,
@@ -54,6 +82,16 @@ impl Pair {
     }
 
     pub fn log_gain(&self) -> f64 {
+        match (self.before_found, self.after_found) {
+            (false, true) => return 1.5,
+            (true, false) => return -1.5,
+            (true, true) => {
+                return ((self.before_millis.max(1) as f64) / (self.after_millis.max(1) as f64))
+                    .ln();
+            }
+            (false, false) => {}
+        }
+
         match (self.before, self.after) {
             (Some(before), Some(after)) => ((before.max(1) as f64) / (after.max(1) as f64)).ln(),
             (None, Some(_)) => 1.5,
@@ -91,6 +129,8 @@ pub struct MoveStats {
     pub lost_on: Option<String>,
     #[serde(default)]
     pub gain_sum: f64,
+    #[serde(default)]
+    pub label: String,
 }
 
 pub fn loss_key(method: &Method, benchmark: &str) -> String {
@@ -122,10 +162,15 @@ pub fn sign_test(wins: usize, losses: usize) -> f64 {
 pub fn wall_clock_ok(pairs: &[Pair]) -> bool {
     let solved_gain: isize = pairs
         .iter()
-        .map(|p| match (p.before, p.after) {
-            (None, Some(_)) => 1,
-            (Some(_), None) => -1,
-            _ => 0,
+        .map(|p| {
+            let before_solved = p.before.is_some() || p.before_found;
+            let after_solved = p.after.is_some() || p.after_found;
+
+            match (before_solved, after_solved) {
+                (false, true) => 1,
+                (true, false) => -1,
+                _ => 0,
+            }
         })
         .sum();
 
@@ -135,8 +180,10 @@ pub fn wall_clock_ok(pairs: &[Pair]) -> bool {
 
     let (before_ms, after_ms): (u64, u64) = pairs
         .iter()
-        .filter(|p| p.before.is_some() && p.after.is_some())
-        .fold((0, 0), |(b, a), p| (b + p.before_millis, a + p.after_millis));
+        .filter(|p| (p.before.is_some() || p.before_found) && (p.after.is_some() || p.after_found))
+        .fold((0, 0), |(b, a), p| {
+            (b + p.before_millis, a + p.after_millis)
+        });
 
     if before_ms == 0 {
         return true;
@@ -145,14 +192,18 @@ pub fn wall_clock_ok(pairs: &[Pair]) -> bool {
     (after_ms as f64) <= (before_ms as f64) * MAX_TIME_RATIO + 250.0
 }
 
+pub fn can_still_pass(wins: usize, losses: usize, remaining: usize) -> bool {
+    let max_wins = wins + remaining;
+
+    max_wins + losses >= MINIMUM_PAIRS && max_wins > losses && sign_test(max_wins, losses) <= ALPHA
+}
+
 pub fn verdict(pairs: &[Pair]) -> (usize, usize, usize, f64, bool) {
     let count = |side: Side| pairs.iter().filter(|p| p.side() == side).count();
     let (wins, losses, ties) = (count(Side::Win), count(Side::Loss), count(Side::Tie));
     let p = sign_test(wins, losses);
-    let passes = wins + losses >= MINIMUM_PAIRS
-        && wins > losses
-        && p <= ALPHA
-        && wall_clock_ok(pairs);
+    let passes =
+        wins + losses >= MINIMUM_PAIRS && wins > losses && p <= ALPHA && wall_clock_ok(pairs);
 
     (wins, losses, ties, p, passes)
 }
@@ -227,7 +278,7 @@ pub fn propose(
             let score = |change: &Move| {
                 let s = stats.get(&change.id()).cloned().unwrap_or_default();
                 let tried = f64::from(s.tried.max(1));
-                let avg_gain = (s.gain_sum / tried).clamp(-1.0, 1.0).max(0.0);
+                let avg_gain = (s.gain_sum / tried).clamp(-1.0, 1.0);
 
                 f64::from(s.kept) / tried + 0.25 * avg_gain + (2.0 * log / tried).sqrt()
             };
@@ -236,8 +287,6 @@ pub fn propose(
         });
     }
 
-    // All single moves on this incumbent + benchmark have been exhausted; synthesize
-    // synergistic 2-move compound proposals ordered by learned single-move reward.
     let mut ranked: Vec<(f64, Move)> = all_single
         .into_iter()
         .filter(|change| !is_break_revert(change))
@@ -258,9 +307,10 @@ pub fn propose(
                 continue;
             }
 
-            let combo = Move::Combo {
-                steps: vec![move_a.clone(), move_b.clone()],
-            };
+            let mut steps = vec![move_a.clone(), move_b.clone()];
+            steps.sort_by_key(Move::id);
+
+            let combo = Move::Combo { steps };
             let candidate = combo.apply(method);
 
             if candidate.same_recipe(method) || avoid_recipes.contains(&candidate.recipe_key()) {
@@ -280,7 +330,7 @@ pub fn propose(
                 let tried = f64::from(s.tried);
 
                 f64::from(s.kept) / tried
-                    + 0.25 * (s.gain_sum / tried).clamp(-1.0, 1.0).max(0.0)
+                    + 0.25 * (s.gain_sum / tried).clamp(-1.0, 1.0)
                     + (2.0 * log / tried).sqrt()
             };
 
@@ -308,6 +358,8 @@ mod tests {
             after,
             before_millis: 0,
             after_millis: 0,
+            before_found: false,
+            after_found: false,
         }
     }
 
@@ -348,10 +400,53 @@ mod tests {
                 after: Some(900),
                 before_millis: 1_000,
                 after_millis: 3_000,
+                before_found: false,
+                after_found: false,
             })
             .collect();
 
         assert!(!verdict(&slow_wins).4);
+    }
+
+    #[test]
+    fn frontier_circuit_discovery_scores_as_a_win_and_futility_stops_early() {
+        let found_after = Pair {
+            id: "mod3-6".into(),
+            gates: 12,
+            before: None,
+            after: None,
+            before_millis: 60_000,
+            after_millis: 5_000,
+            before_found: false,
+            after_found: true,
+        };
+
+        assert_eq!(found_after.side(), Side::Win);
+        assert!(found_after.log_gain() > 0.0);
+        assert!(wall_clock_ok(&[found_after]));
+
+        assert!(can_still_pass(0, 0, 8));
+        assert!(can_still_pass(0, 1, 7));
+        assert!(!can_still_pass(0, 2, 6));
+    }
+
+    #[test]
+    fn two_found_circuits_tie_unless_one_is_clearly_faster() {
+        let found = |before_millis: u64, after_millis: u64| Pair {
+            id: "mod3-6".into(),
+            gates: 12,
+            before: None,
+            after: None,
+            before_millis,
+            after_millis,
+            before_found: true,
+            after_found: true,
+        };
+
+        assert_eq!(found(10_000, 9_000).side(), Side::Tie);
+        assert_eq!(found(300, 100).side(), Side::Tie);
+        assert_eq!(found(10_000, 7_000).side(), Side::Win);
+        assert_eq!(found(7_000, 10_000).side(), Side::Loss);
     }
 
     #[test]
@@ -374,6 +469,7 @@ mod tests {
             stats.insert(
                 change.id(),
                 MoveStats {
+                    label: String::new(),
                     tried: 4,
                     kept: u32::from(change.id() == "preset:unsat") * 3,
                     lost_on: None,
@@ -420,10 +516,8 @@ mod tests {
         let stats = BTreeMap::new();
         let next = propose(&v2, &stats, "bench", &avoid).unwrap();
 
-        // Must NOT immediately revert distinct=on back to v1!
         assert_ne!(next.id(), "break:distinct=off");
 
-        // Once all single moves lose on v2 + bench, it escalates to a 2-move combo.
         let mut exhausted = BTreeMap::new();
         let marker = loss_key(&v2, "bench");
 
@@ -431,6 +525,7 @@ mod tests {
             exhausted.insert(
                 change.id(),
                 MoveStats {
+                    label: String::new(),
                     tried: 1,
                     kept: 0,
                     lost_on: Some(marker.clone()),

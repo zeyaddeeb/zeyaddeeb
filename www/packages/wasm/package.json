@@ -8,7 +8,7 @@
     "build:node": "wasm-pack build --target nodejs --out-dir ./build/node"
   },
   "dependencies": {
-    "wasm-pack": "0.15.0"
+    "wasm-pack": "0.15.1"
   },
   "files": [
     "build"

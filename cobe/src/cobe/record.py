@@ -123,7 +123,7 @@ def _scene(since: rrb.TimeRangeBoundary) -> rrb.Spatial3DView:
 def blueprints() -> tuple[rrb.Blueprint, rrb.Blueprint]:
     locked = rrb.Blueprint(
         _scene(rrb.TimeRangeBoundary.cursor_relative(seconds=-ORBIT_S)),
-        rrb.TimePanel(timeline=TIMELINE, play_state="paused"),
+        rrb.TimePanel(timeline=TIMELINE),
         collapse_panels=True,
     )
     full = rrb.Blueprint(
@@ -146,7 +146,7 @@ def blueprints() -> tuple[rrb.Blueprint, rrb.Blueprint]:
             ),
             column_shares=[3, 2],
         ),
-        rrb.TimePanel(timeline=TIMELINE, play_state="paused"),
+        rrb.TimePanel(timeline=TIMELINE),
         rrb.SelectionPanel(state="collapsed"),
         rrb.BlueprintPanel(state="collapsed"),
     )

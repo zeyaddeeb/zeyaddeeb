@@ -1,32 +1,36 @@
 use crate::{
-    census::{census_by, Census, KNUTH_FOUR},
+    census::{census_by, verify_census_by, Census, Verified, KNUTH_FOUR},
     circuit::Circuit,
-    families::{catalog, Explicit},
+    families::{catalog_ref, Explicit},
     improve::{
-        loss_key, mean_log_gain, propose, verdict, MoveStats, Pair, Trial, MINIMUM_PAIRS, PAIRS,
+        can_still_pass, loss_key, mean_log_gain, propose, verdict, MoveStats, Pair, Side, Trial,
+        MINIMUM_PAIRS, PAIRS,
     },
     lemmas::{key, Lemmas, Source},
     method::Method,
-    synth::{attempt_with_pairs, cuts, pair_cuts, Attempt, Budget, Outcome},
+    synth::{attempt_full, cuts, pair_cuts, side_cuts, Attempt, Budget, Outcome, PROOF_FAILED},
     table::Table,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashSet},
+    io::Write,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+        Arc, Mutex, RwLock,
     },
     time::{Duration, Instant},
 };
 
 pub const FIRST_LIMIT_SECONDS: u64 = 60;
-pub const GROWTH: u64 = 10;
+pub const GROWTH: u64 = 4;
+pub const MAX_LIMIT_SECONDS: u64 = 24 * 3600;
 pub const TRIAL_EVERY_MILLIS: u64 = 20 * 60 * 1000;
 pub const BENCHMARK_MILLIS: std::ops::RangeInclusive<u64> = 300..=60_000;
 pub const EXTENDED_BENCHMARK_MILLIS: std::ops::RangeInclusive<u64> = 300..=300_000;
 const MAX_FRONTIER_BENCH: usize = 2;
+const MAX_STORED_TRIALS: usize = 256;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +142,10 @@ pub struct Record {
     #[serde(default)]
     pub trials: Vec<Trial>,
     #[serde(default)]
+    pub total_trials: u64,
+    #[serde(default)]
+    pub kept_trials: u64,
+    #[serde(default)]
     pub moves: BTreeMap<String, MoveStats>,
     #[serde(default)]
     pub since_trial_millis: u64,
@@ -170,11 +178,99 @@ pub fn now() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+type Rung = (String, Table, usize, u64, bool);
+
+struct RaceResult {
+    lemmas: Option<u64>,
+    millis: u64,
+    found: Option<Attempt>,
+}
+
+struct PairRun {
+    at: usize,
+    pair: Pair,
+    found: Option<Attempt>,
+}
+
+fn trial_cap(recorded: u64, proved_impossible: bool) -> Duration {
+    if proved_impossible {
+        Duration::from_millis((recorded * 4).clamp(10_000, 120_000))
+    } else {
+        Duration::from_secs(60)
+    }
+}
+
+fn run_pairs(
+    bench: &[Rung],
+    workers: usize,
+    stopped: impl Fn() -> bool + Sync,
+    race: impl Fn(usize, &Rung) -> (RaceResult, RaceResult) + Sync,
+) -> Vec<PairRun> {
+    let next = AtomicUsize::new(0);
+    let runs: Mutex<Vec<PairRun>> = Mutex::new(Vec::with_capacity(bench.len()));
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers.clamp(1, bench.len().max(1)) {
+            scope.spawn(|| loop {
+                if stopped() {
+                    break;
+                }
+
+                {
+                    let runs = runs.lock().expect("trial runs");
+                    let tally =
+                        |side: Side| runs.iter().filter(|run| run.pair.side() == side).count();
+
+                    if runs.len() >= 2
+                        && !can_still_pass(
+                            tally(Side::Win),
+                            tally(Side::Loss),
+                            bench.len() - runs.len(),
+                        )
+                    {
+                        break;
+                    }
+                }
+
+                let at = next.fetch_add(1, Ordering::Relaxed);
+
+                let Some(rung) = bench.get(at) else {
+                    break;
+                };
+
+                let (before, after) = race(at, rung);
+                let pair = Pair {
+                    id: rung.0.clone(),
+                    gates: rung.2,
+                    before: before.lemmas,
+                    after: after.lemmas,
+                    before_millis: before.millis,
+                    after_millis: after.millis,
+                    before_found: before.found.is_some(),
+                    after_found: after.found.is_some(),
+                };
+
+                runs.lock().expect("trial runs").push(PairRun {
+                    at,
+                    pair,
+                    found: after.found.or(before.found),
+                });
+            });
+        }
+    });
+
+    let mut runs = runs.into_inner().expect("trial runs");
+
+    runs.sort_by_key(|run| run.at);
+
+    runs
+}
+
 pub struct Lab {
     pub data: PathBuf,
     pub workers: usize,
     pub trial_every: u64,
-    record: Mutex<Record>,
+    record: RwLock<Record>,
     working: Mutex<Option<Working>>,
     progress: Arc<AtomicU64>,
     cancel: Arc<AtomicBool>,
@@ -186,7 +282,21 @@ struct NextQuestion {
     gates: usize,
     limit_seconds: u64,
     restricted: Vec<usize>,
+    restricted_sides: Vec<(usize, usize)>,
     restricted_pairs: Vec<(usize, usize, usize)>,
+}
+
+fn cleanup_partials(data: &Path) {
+    let _ = std::fs::remove_file(data.join("record.json.partial"));
+
+    if let Ok(entries) = std::fs::read_dir(data.join("proofs")) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("partial") {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
 }
 
 impl Lab {
@@ -194,6 +304,7 @@ impl Lab {
         let data = data.as_ref().to_path_buf();
 
         std::fs::create_dir_all(data.join("proofs"))?;
+        cleanup_partials(&data);
 
         let mut record: Record = match std::fs::read(data.join("record.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
@@ -204,19 +315,20 @@ impl Lab {
             Err(error) => return Err(error.into()),
         };
 
-        for explicit in catalog() {
+        let entries = catalog_ref();
+
+        for explicit in entries {
             match record.studies.iter_mut().find(|s| s.id == explicit.id) {
                 Some(study) if study.table != explicit.table => {
-                    *study = Study::new(&explicit);
+                    *study = Study::new(explicit);
                 }
                 Some(_) => {}
-                None => record.studies.push(Study::new(&explicit)),
+                None => record.studies.push(Study::new(explicit)),
             }
         }
 
-        let ids: Vec<String> = catalog().into_iter().map(|e| e.id).collect();
-
-        let covered: Vec<String> = record
+        let ids: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
+        let covered: HashSet<String> = record
             .studies
             .iter()
             .filter(|s| s.purpose.is_none() && s.table.inputs <= 5)
@@ -224,9 +336,13 @@ impl Lab {
             .collect();
 
         record.studies.retain(|study| {
-            ids.contains(&study.id)
+            ids.contains(study.id.as_str())
                 || (study.purpose.is_some() && !covered.contains(&key(study.table)))
         });
+
+        for study in &mut record.studies {
+            study.limit_seconds = study.limit_seconds.min(MAX_LIMIT_SECONDS);
+        }
 
         if record.methods.is_empty() {
             record.methods.push(Method::default());
@@ -238,6 +354,14 @@ impl Lab {
 
         if record.incumbent == 0 {
             record.incumbent = 1;
+        }
+
+        if record.total_trials < record.trials.len() as u64 {
+            record.total_trials = record.trials.len() as u64;
+        }
+        let stored_kept = record.trials.iter().filter(|t| t.kept).count() as u64;
+        if record.kept_trials < stored_kept {
+            record.kept_trials = stored_kept;
         }
 
         let synced: Vec<(Table, usize, bool, Source)> = record
@@ -273,7 +397,7 @@ impl Lab {
             data,
             workers: workers.max(1),
             trial_every,
-            record: Mutex::new(record),
+            record: RwLock::new(record),
             working: Mutex::new(None),
             progress: Arc::new(AtomicU64::new(0)),
             cancel: Arc::new(AtomicBool::new(false)),
@@ -285,7 +409,13 @@ impl Lab {
     }
 
     pub fn record(&self) -> Record {
-        self.record.lock().expect("record lock").clone()
+        self.record.read().expect("record lock").clone()
+    }
+
+    pub fn with_record<R>(&self, f: impl FnOnce(&Record) -> R) -> R {
+        let guard = self.record.read().expect("record lock");
+
+        f(&guard)
     }
 
     pub fn working(&self) -> Option<Working> {
@@ -308,10 +438,18 @@ impl Lab {
     }
 
     fn save(&self) -> anyhow::Result<()> {
-        let bytes = serde_json::to_vec(&*self.record.lock().expect("record lock"))?;
+        let bytes = {
+            let record = self.record.read().expect("record lock");
+            serde_json::to_vec(&*record)?
+        };
         let partial = self.data.join("record.json.partial");
 
-        std::fs::write(&partial, bytes)?;
+        {
+            let mut file = std::fs::File::create(&partial)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+        }
+
         std::fs::rename(partial, self.data.join("record.json"))?;
 
         Ok(())
@@ -329,7 +467,7 @@ impl Lab {
     }
 
     pub fn method(&self) -> Method {
-        self.record.lock().expect("record lock").method()
+        self.record.read().expect("record lock").method()
     }
 
     fn calibrate(&self) -> anyhow::Result<()> {
@@ -365,13 +503,13 @@ impl Lab {
                 "the census disagrees under the current method; going back to the first one"
             );
 
-            self.record.lock().expect("record lock").incumbent = 1;
+            self.record.write().expect("record lock").incumbent = 1;
 
             return self.calibrate();
         }
 
         {
-            let mut record = self.record.lock().expect("record lock");
+            let mut record = self.record.write().expect("record lock");
 
             for counted in smaller.iter().chain([&found]) {
                 for &(table, size) in &counted.sizes {
@@ -388,7 +526,7 @@ impl Lab {
             tracing::error!(by_size = ?found.by_size, "the census disagrees with Knuth's table");
         }
 
-        self.record.lock().expect("record lock").calibration = Some(Calibration {
+        self.record.write().expect("record lock").calibration = Some(Calibration {
             at: now(),
             census: found,
             expected: KNUTH_FOUR.to_vec(),
@@ -399,14 +537,20 @@ impl Lab {
         self.save()
     }
 
-    fn benchmark(&self) -> Vec<(String, Table, usize, u64, bool)> {
-        let record = self.record.lock().expect("record lock");
+    fn benchmark(&self) -> Vec<Rung> {
+        let record = self.record.read().expect("record lock");
+        let incumbent = record.method();
         let mut primary: Vec<(i64, String, Table, usize, u64)> = Vec::new();
         let mut extended: Vec<(i64, String, Table, usize, u64)> = Vec::new();
         let mut frontier: Vec<(i64, String, Table, usize, u64)> = Vec::new();
 
         for study in &record.studies {
             let restricted = record.lemmas.restricted(study.table);
+            let restricted_pairs = if incumbent.breaks.pair_cuts {
+                record.lemmas.restricted_pairs(study.table)
+            } else {
+                Vec::new()
+            };
 
             for stamped in &study.attempts {
                 let attempt = &stamped.attempt;
@@ -414,6 +558,14 @@ impl Lab {
                 if cuts(attempt.gates, &restricted)
                     .iter()
                     .any(|cut| cut.fanout == 0)
+                {
+                    continue;
+                }
+
+                if incumbent.breaks.pair_cuts
+                    && pair_cuts(attempt.gates, &restricted, &restricted_pairs)
+                        .iter()
+                        .any(|cut| cut.fanout == 0)
                 {
                     continue;
                 }
@@ -505,42 +657,54 @@ impl Lab {
     }
 
     fn trial_due(&self) -> bool {
-        let record = self.record.lock().expect("record lock");
+        let record = self.record.read().expect("record lock");
         let last = record.trials.last().map_or(0, |t| t.millis);
 
         record.since_trial_millis >= self.trial_every.max(2 * last)
     }
 
-    fn race(
-        &self,
-        table: Table,
-        gates: usize,
-        cap: Duration,
-        method: &Method,
-    ) -> (Option<u64>, u64, bool) {
-        let (restricted, restricted_pairs) = {
-            let record = self.record.lock().expect("record lock");
-
-            (
-                record.lemmas.restricted(table),
-                record.lemmas.restricted_pairs(table),
-            )
-        };
+    fn race(&self, table: Table, gates: usize, cap: Duration, method: &Method) -> RaceResult {
+        let (cut, scut, pcut) = self.with_record(|record| record.lemmas.cuts(table, gates));
         let budget = self.budget(cap);
-        let cut = cuts(gates, &restricted);
-        let pcut = pair_cuts(gates, &restricted, &restricted_pairs);
 
-        match attempt_with_pairs(table, gates, &budget, false, &cut, &pcut, method) {
-            Ok(tried) => match tried.outcome {
-                Outcome::Impossible { proof } => (Some(proof.lemmas), tried.millis, false),
-                Outcome::Found { .. } => (None, tried.millis, true),
-                Outcome::Unknown { .. } => (None, tried.millis, false),
+        match attempt_full(table, gates, &budget, false, &cut, &scut, &pcut, method) {
+            Ok(tried) => RaceResult {
+                lemmas: match &tried.outcome {
+                    Outcome::Impossible { proof } => Some(proof.lemmas),
+                    _ => None,
+                },
+                millis: tried.millis,
+                found: matches!(tried.outcome, Outcome::Found { .. }).then_some(tried),
             },
             Err(error) => {
                 tracing::warn!(%error, "a trial run failed");
 
-                (None, cap.as_millis() as u64, false)
+                RaceResult {
+                    lemmas: None,
+                    millis: cap.as_millis() as u64,
+                    found: None,
+                }
             }
+        }
+    }
+
+    fn keep_discovery(&self, id: &str, limit_seconds: u64, found: Attempt) {
+        let open = self.with_record(|record| {
+            record
+                .studies
+                .iter()
+                .find(|study| study.id == id)
+                .is_some_and(|study| study.size.is_none() && study.lower == found.gates)
+        });
+
+        if !open {
+            return;
+        }
+
+        tracing::info!(%id, gates = found.gates, "keeping a circuit found during a trial");
+
+        if let Err(error) = self.settle(id, limit_seconds, found) {
+            tracing::error!(%id, %error, "could not record a circuit found during a trial");
         }
     }
 
@@ -548,6 +712,8 @@ impl Lab {
         let bench = self.benchmark();
 
         if bench.iter().filter(|entry| entry.4).count() < MINIMUM_PAIRS {
+            self.record.write().expect("record lock").since_trial_millis = 0;
+
             return Ok(());
         }
 
@@ -560,7 +726,7 @@ impl Lab {
         let incumbent = self.method();
 
         let (number, change, version) = {
-            let record = self.record.lock().expect("record lock");
+            let record = self.record.read().expect("record lock");
             let mut avoid: BTreeSet<String> = BTreeSet::new();
 
             avoid.insert(incumbent.recipe_key());
@@ -585,14 +751,14 @@ impl Lab {
             }
 
             (
-                record.trials.len() as u64 + 1,
+                record.total_trials.max(record.trials.len() as u64) + 1,
                 propose(&incumbent, &record.moves, &signature, &avoid),
                 record.methods.iter().map(|m| m.version).max().unwrap_or(1) + 1,
             )
         };
 
         let Some(change) = change else {
-            self.record.lock().expect("record lock").since_trial_millis = 0;
+            self.record.write().expect("record lock").since_trial_millis = 0;
 
             return Ok(());
         };
@@ -613,45 +779,60 @@ impl Lab {
         });
 
         let began = Instant::now();
-        let mut pairs = Vec::new();
+        let runs = run_pairs(
+            &bench,
+            self.workers,
+            || self.stopped(),
+            |at, (_, table, gates, recorded, proved_impossible)| {
+                let cap = trial_cap(*recorded, *proved_impossible);
+
+                if at.is_multiple_of(2) {
+                    let before = self.race(*table, *gates, cap, &incumbent);
+
+                    (before, self.race(*table, *gates, cap, &candidate))
+                } else {
+                    let after = self.race(*table, *gates, cap, &candidate);
+
+                    (self.race(*table, *gates, cap, &incumbent), after)
+                }
+            },
+        );
+
+        if self.stopped() {
+            *self.working.lock().expect("working lock") = None;
+
+            return Ok(());
+        }
+
+        if runs.len() < bench.len() {
+            tracing::info!(
+                number,
+                ran = runs.len(),
+                of = bench.len(),
+                "stopping the trial early; the candidate can no longer pass"
+            );
+        }
+
+        let mut pairs = Vec::with_capacity(runs.len());
         let mut conflict = false;
 
-        for (at, (id, table, gates, recorded, proved_impossible)) in bench.iter().enumerate() {
-            if self.stopped() {
-                *self.working.lock().expect("working lock") = None;
+        for run in runs {
+            let (id, _, gates, recorded, proved_impossible) = &bench[run.at];
 
-                return Ok(());
+            if let Some(found) = run.found {
+                if *proved_impossible {
+                    tracing::error!(
+                        %id,
+                        gates,
+                        "a circuit appeared where one had been proved impossible"
+                    );
+                    conflict = true;
+                } else {
+                    self.keep_discovery(id, trial_cap(*recorded, false).as_secs(), found);
+                }
             }
 
-            let cap = if *proved_impossible {
-                Duration::from_millis((recorded * 4).clamp(10_000, 120_000))
-            } else {
-                Duration::from_secs(60)
-            };
-
-            let (before, after) = if at % 2 == 0 {
-                let before = self.race(*table, *gates, cap, &incumbent);
-
-                (before, self.race(*table, *gates, cap, &candidate))
-            } else {
-                let after = self.race(*table, *gates, cap, &candidate);
-
-                (self.race(*table, *gates, cap, &incumbent), after)
-            };
-
-            if *proved_impossible && (before.2 || after.2) {
-                tracing::error!(%id, gates, "a circuit appeared where one had been proved impossible");
-                conflict = true;
-            }
-
-            pairs.push(Pair {
-                id: id.clone(),
-                gates: *gates,
-                before: before.0,
-                after: after.0,
-                before_millis: before.1,
-                after_millis: after.1,
-            });
+            pairs.push(run.pair);
         }
 
         let (wins, losses, ties, p, passes) = verdict(&pairs);
@@ -668,34 +849,44 @@ impl Lab {
                 note: Some(change.label()),
             });
 
-            match census_by(
-                4,
-                &self.budget(Duration::from_secs(3600)),
-                self.workers,
-                &candidate,
-            ) {
-                Ok(found) => {
-                    let reference: HashMap<Table, usize> = self
-                        .record
-                        .lock()
-                        .expect("record lock")
-                        .calibration
-                        .as_ref()
-                        .map(|c| c.census.sizes.iter().copied().collect())
-                        .unwrap_or_default();
+            let (reference, baseline_millis, lemmas) = self.with_record(|r| {
+                let (sizes, millis) = r
+                    .calibration
+                    .as_ref()
+                    .map(|c| (c.census.sizes.clone(), c.census.millis))
+                    .unwrap_or_default();
 
-                    let sizes: HashMap<Table, usize> = found.sizes.iter().copied().collect();
+                (sizes, millis, r.lemmas.clone())
+            });
 
-                    census = Some(
-                        found.unresolved == 0
-                            && found.by_size == KNUTH_FOUR
-                            && !reference.is_empty()
-                            && sizes == reference,
-                    );
+            let cap =
+                Duration::from_millis(baseline_millis.saturating_mul(5).clamp(300_000, 3_600_000));
+            let budget = self.budget(cap);
+
+            if reference.is_empty() {
+                match census_by(4, &budget, self.workers, &candidate) {
+                    Ok(found) => {
+                        census = Some(found.unresolved == 0 && found.by_size == KNUTH_FOUR);
+                    }
+                    Err(error) => {
+                        tracing::error!(number, %error, "the candidate census failed");
+                        census = Some(false);
+                    }
                 }
-                Err(error) => {
-                    tracing::error!(number, %error, "the candidate census failed");
-                    census = Some(false);
+            } else {
+                match verify_census_by(4, &reference, &lemmas, &budget, self.workers, &candidate) {
+                    Ok(Verified::Agrees) => census = Some(true),
+                    Ok(Verified::Disagrees) => census = Some(false),
+                    Ok(Verified::Unfinished) => {
+                        tracing::warn!(
+                            number,
+                            "the candidate census ran out of time; the change is not kept"
+                        );
+                    }
+                    Err(error) => {
+                        tracing::error!(number, %error, "the candidate census failed");
+                        census = Some(false);
+                    }
                 }
             }
         }
@@ -710,11 +901,12 @@ impl Lab {
         let lost_marker = loss_key(&incumbent, &signature);
 
         {
-            let mut record = self.record.lock().expect("record lock");
+            let mut record = self.record.write().expect("record lock");
             let stats = record.moves.entry(change.id()).or_default();
 
             stats.tried += 1;
             stats.gain_sum += gain;
+            stats.label = change.label();
 
             if kept {
                 stats.kept += 1;
@@ -726,8 +918,10 @@ impl Lab {
             if kept {
                 record.methods.push(candidate.clone());
                 record.incumbent = candidate.version;
+                record.kept_trials += 1;
             }
 
+            record.total_trials = record.total_trials.max(record.trials.len() as u64) + 1;
             record.trials.push(Trial {
                 number,
                 at: now(),
@@ -746,6 +940,11 @@ impl Lab {
                 benchmark: signature,
             });
 
+            if record.trials.len() > MAX_STORED_TRIALS {
+                let excess = record.trials.len() - MAX_STORED_TRIALS;
+                record.trials.drain(..excess);
+            }
+
             record.since_trial_millis = 0;
         }
 
@@ -755,14 +954,16 @@ impl Lab {
     }
 
     fn plan(&self) {
-        let mut record = self.record.lock().expect("record lock");
+        let mut record = self.record.write().expect("record lock");
         let mut wanted: Vec<(String, Table, String)> = Vec::new();
-        let covered: Vec<String> = record
+        let covered: HashSet<String> = record
             .studies
             .iter()
             .filter(|s| s.purpose.is_none() && s.table.inputs <= 5)
             .map(|s| key(s.table))
             .collect();
+        let existing_ids: HashSet<String> = record.studies.iter().map(|s| s.id.clone()).collect();
+        let mut wanted_ids: HashSet<String> = HashSet::new();
 
         for study in record
             .studies
@@ -774,17 +975,18 @@ impl Lab {
                     continue;
                 }
 
-                let canonical = key(restriction.table);
+                let essential = restriction.table.essential();
+                let canonical = key(essential);
                 let id = format!("aux-{}", canonical.replace(':', "-"));
 
                 if covered.contains(&canonical)
-                    || record.studies.iter().any(|s| s.id == id)
-                    || wanted.iter().any(|w| w.0 == id)
+                    || existing_ids.contains(&id)
+                    || !wanted_ids.insert(id.clone())
                 {
                     continue;
                 }
 
-                wanted.push((id, restriction.table.essential(), study.id.clone()));
+                wanted.push((id, essential, study.id.clone()));
             }
         }
 
@@ -797,28 +999,54 @@ impl Lab {
     fn next(&self) -> Option<NextQuestion> {
         self.plan();
 
-        let record = self.record.lock().expect("record lock");
+        let record = self.record.read().expect("record lock");
+
+        let mut needed_aux: HashSet<String> = HashSet::new();
+
+        for study in record
+            .studies
+            .iter()
+            .filter(|s| s.size.is_none() && s.purpose.is_none())
+        {
+            for restriction in record.lemmas.restrictions(study.table) {
+                if !restriction.exact {
+                    needed_aux.insert(key(restriction.table));
+                }
+            }
+        }
 
         record
             .studies
             .iter()
-            .filter(|study| study.size.is_none())
+            .filter(|study| {
+                study.size.is_none()
+                    && (study.purpose.is_none() || needed_aux.contains(&key(study.table)))
+            })
             .min_by_key(|study| {
                 (
                     study.limit_seconds,
+                    study.lower,
                     study.table.inputs,
                     study.purpose.is_none(),
-                    study.lower,
                     study.id.clone(),
                 )
             })
-            .map(|study| NextQuestion {
-                id: study.id.clone(),
-                table: study.table,
-                gates: study.lower,
-                limit_seconds: study.limit_seconds,
-                restricted: record.lemmas.restricted(study.table),
-                restricted_pairs: record.lemmas.restricted_pairs(study.table),
+            .map(|study| {
+                let restricted_sides = record.lemmas.restricted_sides(study.table);
+                let restricted = restricted_sides
+                    .iter()
+                    .map(|&(lo, hi)| lo.max(hi))
+                    .collect();
+
+                NextQuestion {
+                    id: study.id.clone(),
+                    table: study.table,
+                    gates: study.lower,
+                    limit_seconds: study.limit_seconds,
+                    restricted,
+                    restricted_sides,
+                    restricted_pairs: record.lemmas.restricted_pairs(study.table),
+                }
             })
     }
 
@@ -827,7 +1055,7 @@ impl Lab {
         let mut keep_file = None;
 
         {
-            let mut record = self.record.lock().expect("record lock");
+            let mut record = self.record.write().expect("record lock");
             let mut rollback = false;
             let study = record
                 .studies
@@ -859,7 +1087,7 @@ impl Lab {
                     Some((study.table, tried.gates, true))
                 }
                 Outcome::Unknown { reason } => {
-                    if reason.starts_with("the solver said no, but its proof failed:") {
+                    if reason.starts_with(PROOF_FAILED) {
                         tracing::error!(
                             %id,
                             gates = tried.gates,
@@ -872,7 +1100,10 @@ impl Lab {
                             rollback = true;
                         }
                     } else {
-                        study.limit_seconds = study.limit_seconds.saturating_mul(GROWTH);
+                        study.limit_seconds = study
+                            .limit_seconds
+                            .saturating_mul(GROWTH)
+                            .min(MAX_LIMIT_SECONDS);
                     }
 
                     None
@@ -916,7 +1147,7 @@ impl Lab {
             return;
         }
 
-        if !self.record().calibration.is_some_and(|c| c.matches) {
+        if !self.with_record(|r| r.calibration.as_ref().is_some_and(|c| c.matches)) {
             tracing::error!("the census disagrees with Knuth; no research until it passes");
 
             return;
@@ -929,6 +1160,7 @@ impl Lab {
                 gates,
                 limit_seconds,
                 restricted,
+                restricted_sides,
                 restricted_pairs,
             }) = self.next()
             else {
@@ -951,6 +1183,7 @@ impl Lab {
             });
 
             let cut = cuts(gates, &restricted);
+            let scut = side_cuts(gates, &restricted_sides);
             let pcut = pair_cuts(gates, &restricted, &restricted_pairs);
 
             tracing::info!(
@@ -964,20 +1197,29 @@ impl Lab {
 
             let budget = self.budget(Duration::from_secs(limit_seconds));
             let method = self.method();
-            let tried = attempt_with_pairs(table, gates, &budget, true, &cut, &pcut, &method);
+            let tried = attempt_full(table, gates, &budget, true, &cut, &scut, &pcut, &method);
 
             *self.working.lock().expect("working lock") = None;
 
-            if self.stopped() {
-                break;
-            }
-
             match tried {
                 Ok(tried) => {
-                    self.record.lock().expect("record lock").since_trial_millis += tried.millis;
+                    let cancelled = matches!(
+                        &tried.outcome,
+                        Outcome::Unknown { reason } if reason == "cancelled"
+                    );
+
+                    if cancelled {
+                        break;
+                    }
+
+                    self.record.write().expect("record lock").since_trial_millis += tried.millis;
 
                     if let Err(error) = self.settle(&id, limit_seconds, tried) {
                         tracing::error!(%error, "could not record the attempt");
+                    }
+
+                    if self.stopped() {
+                        break;
                     }
 
                     if self.trial_due() {
@@ -987,12 +1229,25 @@ impl Lab {
                     }
                 }
                 Err(error) => {
+                    if self.stopped() {
+                        break;
+                    }
+
                     tracing::error!(%id, gates, %error, "the attempt failed");
 
-                    let mut record = self.record.lock().expect("record lock");
+                    {
+                        let mut record = self.record.write().expect("record lock");
 
-                    if let Some(study) = record.studies.iter_mut().find(|s| s.id == id) {
-                        study.limit_seconds = study.limit_seconds.saturating_mul(GROWTH);
+                        if let Some(study) = record.studies.iter_mut().find(|s| s.id == id) {
+                            study.limit_seconds = study
+                                .limit_seconds
+                                .saturating_mul(GROWTH)
+                                .min(MAX_LIMIT_SECONDS);
+                        }
+                    }
+
+                    if let Err(save_err) = self.save() {
+                        tracing::error!(%save_err, "could not persist updated limit after error");
                     }
                 }
             }
@@ -1042,7 +1297,7 @@ mod tests {
 
     #[test]
     fn every_known_value_names_a_catalog_entry() {
-        let ids: Vec<String> = catalog().into_iter().map(|e| e.id).collect();
+        let ids: Vec<String> = catalog_ref().iter().map(|e| e.id.clone()).collect();
 
         for known in KNOWN {
             assert!(ids.contains(&known.id.to_string()), "{}", known.id);
@@ -1077,10 +1332,11 @@ mod tests {
     #[test]
     fn the_benchmark_takes_recent_distinct_rungs_of_useful_length() {
         let data = std::env::temp_dir().join(format!("gates-bench-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
         let lab = Lab::open(&data, 1).unwrap();
 
         {
-            let mut record = lab.record.lock().unwrap();
+            let mut record = lab.record.write().unwrap();
 
             record.studies[0].attempts = vec![
                 stamped(1, 3, 5_000),
@@ -1116,7 +1372,7 @@ mod tests {
         let study_id = lab.record().studies[0].id.clone();
 
         {
-            let mut record = lab.record.lock().unwrap();
+            let mut record = lab.record.write().unwrap();
             let v2 = Method {
                 version: 2,
                 ..Method::default()
@@ -1153,21 +1409,131 @@ mod tests {
     }
 
     #[test]
-    fn a_reopened_lab_keeps_its_record() {
+    fn a_reopened_lab_keeps_its_record_and_cleans_partials() {
         let data = std::env::temp_dir().join(format!("gates-lab-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
 
         let lab = Lab::open(&data, 1).unwrap();
         let first = lab.record().studies.len();
 
-        assert_eq!(first, catalog().len());
+        assert_eq!(first, catalog_ref().len());
 
-        lab.record.lock().unwrap().studies[0].lower = 3;
+        lab.record.write().unwrap().studies[0].lower = 3;
         lab.save().unwrap();
+
+        std::fs::write(data.join("proofs/stale.1.partial"), b"leftover").unwrap();
+        std::fs::write(data.join("record.json.partial"), b"leftover").unwrap();
 
         let reopened = Lab::open(&data, 1).unwrap();
 
         assert_eq!(reopened.record().studies[0].lower, 3);
+        assert!(!data.join("proofs/stale.1.partial").exists());
+        assert!(!data.join("record.json.partial").exists());
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn next_skips_orphaned_auxiliary_studies_when_all_main_studies_are_settled() {
+        let data = std::env::temp_dir().join(format!("gates-orphan-aux-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+
+        let lab = Lab::open(&data, 1).unwrap();
+
+        {
+            let mut record = lab.record.write().unwrap();
+            for study in &mut record.studies {
+                study.size = Some(1);
+            }
+            let orphan_table = Table::from_fn(5, |row| row.count_ones() >= 3);
+            record.studies.push(Study::auxiliary(
+                "aux-5-orphan".into(),
+                orphan_table,
+                "hamiltonian-6".into(),
+            ));
+        }
+
+        assert!(lab.next().is_none());
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    fn proved(lemmas: u64) -> RaceResult {
+        RaceResult {
+            lemmas: Some(lemmas),
+            millis: 100,
+            found: None,
+        }
+    }
+
+    #[test]
+    fn pairs_run_on_any_number_of_workers_and_stop_once_the_candidate_cannot_pass() {
+        let bench: Vec<Rung> = (0..PAIRS)
+            .map(|at| (format!("rung-{at}"), Table::new(2, 0b0110), 3, 1_000, true))
+            .collect();
+
+        for workers in [1, 3] {
+            let winning = run_pairs(
+                &bench,
+                workers,
+                || false,
+                |_, _| (proved(1_000), proved(100)),
+            );
+
+            assert_eq!(
+                winning.iter().map(|run| run.at).collect::<Vec<_>>(),
+                (0..PAIRS).collect::<Vec<_>>()
+            );
+            assert!(winning.iter().all(|run| run.pair.side() == Side::Win));
+
+            let losing = run_pairs(
+                &bench,
+                workers,
+                || false,
+                |_, _| (proved(100), proved(1_000)),
+            );
+
+            assert!(
+                (2..PAIRS).contains(&losing.len()),
+                "{workers} workers ran {} pairs",
+                losing.len()
+            );
+            assert!(run_pairs(&bench, workers, || true, |_, _| (proved(1), proved(1))).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_circuit_found_during_a_trial_is_recorded_as_it_ran() {
+        let data = std::env::temp_dir().join(format!("gates-discovery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+
+        let lab = Lab::open(&data, 1).unwrap();
+        let xor = Table::new(2, 0b0110);
+
+        lab.record.write().unwrap().studies.push(Study::auxiliary(
+            "aux-xor".into(),
+            xor,
+            "mod3-4".into(),
+        ));
+
+        let cap = Duration::from_secs(30);
+        let found = lab.race(xor, 1, cap, &Method::default()).found.unwrap();
+        let (variables, clauses) = (found.variables, found.clauses);
+
+        assert!(variables > 0 && clauses > 0);
+
+        lab.keep_discovery("aux-xor", cap.as_secs(), found);
+
+        let again = lab.race(xor, 1, cap, &Method::default()).found.unwrap();
+
+        lab.keep_discovery("aux-xor", cap.as_secs(), again);
+
+        let record = lab.record();
+        let study = record.studies.iter().find(|s| s.id == "aux-xor").unwrap();
+
+        assert_eq!(study.size, Some(1));
+        assert_eq!(study.attempts.len(), 1);
+        assert_eq!(study.attempts[0].limit_seconds, 30);
+        assert_eq!(study.attempts[0].attempt.variables, variables);
+        assert_eq!(study.attempts[0].attempt.clauses, clauses);
         let _ = std::fs::remove_dir_all(&data);
     }
 }

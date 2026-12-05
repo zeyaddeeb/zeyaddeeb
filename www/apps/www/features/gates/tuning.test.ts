@@ -71,6 +71,12 @@ describe("the tuning panel", () => {
 		expect(side(pair(null, 50))).toBe("win");
 		expect(side(pair(50, null))).toBe("loss");
 		expect(side(pair(null, null))).toBe("tie");
+		expect(
+			side({ ...pair(null, null), beforeFound: false, afterFound: true }),
+		).toBe("win");
+		expect(
+			side({ ...pair(null, null), beforeFound: true, afterFound: false }),
+		).toBe("loss");
 	});
 
 	it("places lemma counts on a log axis", () => {

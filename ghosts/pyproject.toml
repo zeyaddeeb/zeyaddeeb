@@ -9,7 +9,7 @@ dependencies = [
     "pillow>=13,<14",
     "scipy>=1.18,<2",
     "torch>=2.15,<3",
-    "transformers>=5.25.0,<6",
+    "transformers>=5.26.0,<6",
 ]
 
 [dependency-groups]

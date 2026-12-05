@@ -101,6 +101,9 @@ export interface Method {
 		opOrder: boolean;
 		symmetry: boolean;
 		pairCuts: boolean;
+		automorphism?: boolean;
+		dualOp?: boolean;
+		cascadeCuts?: boolean;
 	};
 	options: Record<string, number>;
 }
@@ -112,6 +115,8 @@ export interface Pair {
 	after: number | null;
 	beforeMillis: number;
 	afterMillis: number;
+	beforeFound?: boolean;
+	afterFound?: boolean;
 }
 
 export interface Trial {
@@ -148,6 +153,8 @@ export interface Lab {
 	studies: Study[];
 	method: Method;
 	trials: Trial[];
+	totalTrials?: number;
+	keptTrials?: number;
 	moves: MoveStats[];
 	nextTrialMillis: number;
 }

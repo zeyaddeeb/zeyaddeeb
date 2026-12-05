@@ -118,6 +118,9 @@ export function Recorder({
 
 		const state = open ? null : "hidden";
 
+		void v.setTime({ playState: "paused" }).catch((error) => {
+			if (viewer.current === v) console.warn("Could not pause COBE", error);
+		});
 		v.override_panel_state("top", open ? "expanded" : "hidden");
 		v.override_panel_state("blueprint", state);
 		v.override_panel_state("selection", state);
