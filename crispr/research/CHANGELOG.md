@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.9.0] - 2026-12-05
+
+### Dependency Updates
+
+- **deps**: Update different deps
+
 ## [crispr-research-v0.8.4] - 2026-12-02
 
 ### Bug Fixes
