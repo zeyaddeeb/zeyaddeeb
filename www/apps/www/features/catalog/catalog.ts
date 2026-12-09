@@ -55,6 +55,15 @@ export interface Experiment {
 
 export const experiments: Experiment[] = [
 	{
+		id: "thread-count",
+		number: 33,
+		title: "Thread Count",
+		line: "Watch a small language model’s answers woven one pass at a time, with a one-layer head and a copy rule guessing ahead, then follow one chat between AWS and Google Cloud as the router prices every turn.",
+		stack: ["llama.cpp", "Qwen3.5-4B", "MTP drafts", "Intel AMX", "llm-d"],
+		href: "/experiments/thread-count",
+		topics: ["ai", "systems"],
+	},
+	{
 		id: "what-the-monkeys-cant-type",
 		number: 32,
 		title: "What the Monkeys Can’t Type",

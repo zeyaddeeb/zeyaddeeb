@@ -25,6 +25,7 @@
     "generate:cups-glance": "cd ../../../deepseek && cargo run --release --features accelerate --bin cups -- glance --count 100 && cd ../www/apps/www && biome format --write features/cups/glance-data.ts",
     "generate:cups-recorded": "cd ../../../deepseek && cargo run --release --features accelerate --bin cups -- record 4:1 8:1 12:1",
     "generate:monkeys": "cd ../../../monkeys && cargo run --release -- export --max 53 && cargo run --release -- far && cd ../www/apps/www && biome format --write features/monkeys/census-data.ts features/monkeys/far-data.ts",
+    "generate:threads": "bun scripts/threads-build.ts && biome format --write features/threads/cloth-data.ts",
     "generate:cups-forge": "cd ../../../deepseek && cargo run --release --features accelerate --bin cups -- forge --count 20 --swaps 6 && cd ../www/apps/www && biome format --write features/cups/forge-data.ts"
   },
   "dependencies": {

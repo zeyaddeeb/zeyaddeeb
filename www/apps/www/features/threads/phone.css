@@ -1,0 +1,182 @@
+@media (max-width: 1100px) {
+	.tc {
+		--tc-loom-h: clamp(280px, calc(100svh - 510px), 452px);
+		--tc-pad: 18px;
+		--tc-gap: 8px;
+		grid-template-columns: minmax(0, 1fr) minmax(300px, 0.85fr);
+	}
+
+	.tc-plates--requests {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	.tc-controls {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.tc-caption {
+		grid-column: 1 / -1;
+	}
+
+	.tc-loom__seconds {
+		font-size: 19px;
+	}
+
+	.tc-loom__tag,
+	.tc-loom__unit {
+		display: none;
+	}
+}
+
+@media (max-width: 860px) {
+	.tc {
+		--tc-ruler: 34px;
+		--tc-pad: 14px;
+		--tc-gap: 6px;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		grid-template-areas: "requests" "views" "slot" "controls";
+		gap: 10px;
+		height: clamp(520px, calc(100svh - 112px), 780px);
+		padding: 14px var(--tc-pad);
+	}
+
+	.tc-weave {
+		display: contents;
+	}
+
+	.tc-plates--requests {
+		grid-area: requests;
+	}
+
+	.tc-plates--views {
+		grid-area: views;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.tc-loom {
+		grid-area: slot;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		gap: 6px;
+		min-height: 0;
+	}
+
+	.tc-loom__frame {
+		height: auto;
+		min-height: 0;
+	}
+
+	.tc-read {
+		grid-area: slot;
+		min-height: 0;
+	}
+
+	.tc-controls {
+		grid-area: controls;
+	}
+
+	.tc-read__inner {
+		inset: 0;
+		gap: 10px;
+	}
+
+	.tc .tc-plate {
+		min-height: 34px;
+		padding: 0 6px;
+		font-size: 12px;
+	}
+
+	.tc-loom__label {
+		font-size: 12px;
+	}
+
+	.tc-loom__seconds {
+		font-size: 16px;
+	}
+
+	.tc-loom__count,
+	.tc-loom__written {
+		font-size: 10px;
+	}
+
+	.tc-ruler__tick,
+	.tc-fell__time {
+		font-size: 10px;
+	}
+
+	.tc-ruler__tick {
+		right: 5px;
+	}
+
+	.tc .tc-play {
+		min-height: 38px;
+		padding: 0 14px;
+	}
+
+	.tc-ask__text {
+		height: 2.7em;
+		font-size: 14px;
+	}
+
+	.tc-glass {
+		gap: 8px;
+	}
+
+	.tc-glass__head .tc-eyebrow {
+		display: none;
+	}
+
+	.tc-plates--bolts {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		width: 100%;
+	}
+
+	.tc-plates--bolts .tc-plate {
+		padding: 0 4px;
+		font-size: 11px;
+	}
+
+	.tc-glass__line {
+		font-size: 13px;
+	}
+
+	.tc-glass__say {
+		height: calc(11px * 1.45 + 3px + 13px * 1.35 * 2);
+	}
+
+	.tc-legend {
+		gap: 4px 12px;
+		font-size: 11px;
+	}
+
+	.tc[data-view="cloth"] .tc-read,
+	.tc[data-view="glass"] .tc-loom {
+		visibility: hidden;
+	}
+}
+
+@media (max-width: 360px) {
+	.tc {
+		--tc-ruler: 28px;
+		--tc-gap: 4px;
+	}
+
+	.tc-loom__label {
+		font-size: 11px;
+	}
+
+	.tc-loom__long {
+		display: none;
+	}
+
+	.tc-loom__short {
+		display: inline;
+	}
+
+	.tc-ruler__tick,
+	.tc-fell__time {
+		font-size: 9px;
+	}
+}

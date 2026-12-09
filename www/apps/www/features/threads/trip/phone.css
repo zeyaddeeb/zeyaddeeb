@@ -1,0 +1,137 @@
+.tt-strip__short {
+	display: none;
+}
+
+@media (max-width: 1100px) {
+	.tt {
+		--tt-map-h: clamp(240px, calc(100svh - 600px), 320px);
+	}
+
+	.tt-price {
+		gap: 10px;
+	}
+
+	.tt-sheet,
+	.tt-read {
+		gap: 12px;
+	}
+
+	.tt-lines {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 8px;
+	}
+
+	.tt-line {
+		grid-template-columns: 13ch minmax(0, 1fr);
+		align-items: center;
+	}
+
+	.tt-line__label {
+		float: left;
+	}
+}
+
+@media (max-width: 860px) {
+	.tc.tt {
+		grid-template-rows: auto auto auto minmax(260px, 1fr) auto auto;
+		height: auto;
+		min-height: clamp(520px, calc(100svh - 112px), 780px);
+		grid-template-areas: "strip" "verdict" "views" "slot" "lines" "controls";
+	}
+
+	.tt .tc-read,
+	.tt .tc-read__inner {
+		display: contents;
+	}
+
+	.tt-strip {
+		grid-area: strip;
+		column-gap: 8px;
+	}
+
+	.tt-strip__long {
+		display: none;
+	}
+
+	.tt-strip__short {
+		display: inline;
+	}
+
+	.tt-head {
+		grid-area: verdict;
+	}
+
+	.tt-verdict {
+		height: calc(14px * 1.35 * 5);
+		font-size: 14px;
+		line-height: 1.35;
+		-webkit-line-clamp: 5;
+	}
+
+	.tc .tt-views {
+		grid-area: views;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.tt-map {
+		grid-area: slot;
+		min-height: 0;
+	}
+
+	.tt-sheet {
+		grid-area: slot;
+		align-content: start;
+		min-height: 0;
+		contain: size;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.tt-lines {
+		grid-area: lines;
+	}
+
+	.tt-controls {
+		grid-area: controls;
+	}
+
+	.tt-node--door .tt-node__label,
+	.tt-node--brain .tt-node__label {
+		display: none;
+	}
+
+	.tt-band {
+		font-size: 9px;
+	}
+
+	.tt-tally__grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.tt-line {
+		grid-template-columns: 4ch minmax(0, 1fr);
+	}
+
+	.tt-option[data-none] {
+		display: none;
+	}
+
+	.tt[data-view="map"] .tt-sheet,
+	.tt[data-view="price"] .tt-map {
+		visibility: hidden;
+	}
+}
+
+@media (max-width: 420px) {
+	.tt-says {
+		display: none;
+	}
+}
+
+@media (max-width: 360px) {
+	.tt-verdict {
+		height: calc(13px * 1.35 * 5);
+		font-size: 13px;
+	}
+}
