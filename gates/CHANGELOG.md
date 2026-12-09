@@ -1,5 +1,11 @@
 # Changelog
 
+## [gates-v0.5.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [gates-v0.4.0] - 2026-12-05
 
 ### Dependency Updates

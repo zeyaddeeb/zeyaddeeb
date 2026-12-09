@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.10.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [crispr-research-v0.9.0] - 2026-12-05
 
 ### Dependency Updates

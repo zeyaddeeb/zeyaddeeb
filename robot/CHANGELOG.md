@@ -1,5 +1,11 @@
 # Changelog
 
+## [robot-v0.6.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [robot-v0.5.0] - 2026-12-02
 
 ### Dependency Updates

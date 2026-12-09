@@ -1,5 +1,11 @@
 # Changelog
 
+## [voice-v0.9.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [voice-v0.8.0] - 2026-12-05
 
 ### Dependency Updates

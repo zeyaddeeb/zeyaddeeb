@@ -1,5 +1,11 @@
 # Changelog
 
+## [bell-v0.7.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [bell-v0.6.0] - 2026-12-02
 
 ### Dependency Updates

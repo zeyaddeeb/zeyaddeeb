@@ -1,5 +1,11 @@
 # Changelog
 
+## [deepseek-v0.7.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [deepseek-v0.6.1] - 2026-12-02
 
 ### Bug Fixes

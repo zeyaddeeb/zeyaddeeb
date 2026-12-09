@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.7.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [crdt-v0.6.0] - 2026-12-03
 
 ### Dependency Updates

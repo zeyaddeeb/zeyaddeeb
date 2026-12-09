@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.9.0] - 2026-12-09
+
+### Features
+
+- Adding monkeys
+
 ## [proofs-v0.8.0] - 2026-12-03
 
 ### Dependency Updates
