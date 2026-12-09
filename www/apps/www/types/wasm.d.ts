@@ -260,4 +260,36 @@ declare module "@zeyaddeeb/wasm" {
 		pick(slot: number, x: number, y: number): string;
 		locate(slot: number, id: number): Float64Array;
 	}
+
+	export function monkeys_read(input: string): string;
+	export function monkeys_judge(input: string): string;
+	export function monkeys_figure(input: string, k: string): string;
+
+	export class MonkeysRun {
+		constructor(input: string);
+		free(): void;
+		step(n: number): number;
+		time(): number;
+		figures(): number;
+		state(): number;
+		head(): number;
+		reading(): number;
+		stuck(): boolean;
+		lo(): number;
+		hi(): number;
+		cells(from: number, count: number): Uint8Array;
+		line(): number;
+		last_figures(count: number): string;
+	}
+
+	export class MonkeysList {
+		constructor(lmax: number);
+		free(): void;
+		depth(): number;
+		rows(): string;
+		totals(): string;
+		below(input: string): string;
+		at(row: string): string;
+		window(row: string, count: number, column: string, columns: number): string;
+	}
 }

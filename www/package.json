@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.14",
     "typescript": "^7.0.2"
   },
   "engines": {
@@ -29,9 +29,9 @@
     "packages/*"
   ],
   "catalog": {
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
-    "framer-motion": "^15.0.1",
+    "framer-motion": "^15.0.2",
     "next": "16.5.0",
     "postcss": "^8.5.34",
     "react": "19.3.1",

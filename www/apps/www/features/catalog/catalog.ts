@@ -55,6 +55,15 @@ export interface Experiment {
 
 export const experiments: Experiment[] = [
 	{
+		id: "what-the-monkeys-cant-type",
+		number: 32,
+		title: "What the Monkeys Can’t Type",
+		line: "Compute Turing’s 1936 list of every machine that prints forever, two billion rows in order with a proof for each, then flip its diagonal into a sequence no machine a monkey could type will ever print.",
+		stack: ["Rust", "WASM", "Web Workers", "Turing 1936"],
+		href: "/experiments/what-the-monkeys-cant-type",
+		topics: ["math"],
+	},
+	{
 		id: "one-gate-fewer",
 		number: 31,
 		title: "One Gate Fewer",
