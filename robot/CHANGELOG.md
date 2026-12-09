@@ -1,5 +1,11 @@
 # Changelog
 
+## [robot-v0.7.0] - 2026-12-09
+
+### Features
+
+- Advanced inference
+
 ## [robot-v0.6.0] - 2026-12-09
 
 ### Features

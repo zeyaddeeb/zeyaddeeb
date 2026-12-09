@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.16.0] - 2026-12-09
+
+### Features
+
+- Advanced inference
+
 ## [www-v0.15.0] - 2026-12-09
 
 ### Features

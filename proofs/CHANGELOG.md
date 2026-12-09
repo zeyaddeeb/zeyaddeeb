@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.10.0] - 2026-12-09
+
+### Features
+
+- Advanced inference
+
 ## [proofs-v0.9.0] - 2026-12-09
 
 ### Features

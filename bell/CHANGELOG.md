@@ -1,5 +1,11 @@
 # Changelog
 
+## [bell-v0.8.0] - 2026-12-09
+
+### Features
+
+- Advanced inference
+
 ## [bell-v0.7.0] - 2026-12-09
 
 ### Features
