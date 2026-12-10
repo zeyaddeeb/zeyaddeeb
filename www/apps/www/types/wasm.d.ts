@@ -261,6 +261,23 @@ declare module "@zeyaddeeb/wasm" {
 		locate(slot: number, id: number): Float64Array;
 	}
 
+	export function pi_model(): string;
+	export function pi_disassemble(word: number, pc: number): string;
+
+	export class Pi5 {
+		constructor(image: Uint8Array);
+		free(): void;
+		run(until: number, budget: number): boolean;
+		now(): number;
+		retired(): number;
+		take_instructions(): Float64Array;
+		take_writes(): Float64Array;
+		take_bus(): Float64Array;
+		take_pins(): Float64Array;
+		take_frames(): Float64Array;
+		take_cores(): Float64Array;
+	}
+
 	export function monkeys_read(input: string): string;
 	export function monkeys_judge(input: string): string;
 	export function monkeys_figure(input: string, k: string): string;

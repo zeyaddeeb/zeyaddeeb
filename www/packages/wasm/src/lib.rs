@@ -7,5 +7,6 @@ pub mod game_of_life;
 pub mod hyperbolic;
 pub mod kin;
 pub mod monkeys;
+pub mod pi;
 pub mod programs;
 pub mod voyager;

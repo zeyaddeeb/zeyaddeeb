@@ -1,0 +1,23 @@
+[package]
+name = "blink"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "blink"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.release]
+opt-level = 1
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = true
+
+[profile.dev]
+panic = "abort"
+
+[build-dependencies]
+cc = "1.13.0"

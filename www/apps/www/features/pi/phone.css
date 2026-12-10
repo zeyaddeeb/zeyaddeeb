@@ -1,0 +1,219 @@
+@media (max-width: 1100px) {
+	.pi-board__canvas,
+	.pi-board__labels {
+		inset: 0 0 28px;
+		height: calc(100% - 28px);
+	}
+
+	.pi-printed {
+		inset: auto 0 0;
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+		height: 28px;
+		min-width: 0;
+		padding: 0 12px;
+		overflow: hidden;
+		border-width: 1px 0 0;
+		font-size: 11px;
+		line-height: 27px;
+		white-space: nowrap;
+	}
+
+	.pi-printed::before {
+		flex: none;
+		margin: 0;
+		line-height: 27px;
+	}
+
+	.pi {
+		grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+	}
+
+	.pi-main {
+		grid-template-rows: minmax(0, 1fr) clamp(210px, 33%, 340px) auto;
+	}
+
+	.pi-deck {
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas: "knob readout" "knob chips" "knob buttons";
+		gap: 8px 20px;
+	}
+
+	.pi-deck__right {
+		display: contents;
+	}
+
+	.pi-knob {
+		grid-area: knob;
+	}
+
+	.pi-readout {
+		grid-area: readout;
+	}
+
+	.pi-chips {
+		grid-area: chips;
+		justify-content: flex-start;
+	}
+
+	.pi-chips > legend {
+		text-align: left;
+	}
+
+	.pi-buttons {
+		grid-area: buttons;
+		justify-self: start;
+	}
+}
+
+@media (max-width: 820px) {
+	.pi {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr) clamp(164px, 27svh, 220px) auto;
+		grid-template-areas: "tabs" "slot" "scope" "deck";
+		height: clamp(540px, calc(100svh - 112px), 760px);
+		border-inline: 0;
+	}
+
+	.pi-main,
+	.pi-side,
+	.pi-deck__right {
+		display: contents;
+	}
+
+	.pi-tabs {
+		grid-area: tabs;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 6px;
+		padding: 8px 10px;
+		border-bottom: 2px solid var(--pi-rule);
+	}
+
+	.pi .pi-tab {
+		min-height: 30px;
+		padding: 0 4px;
+		font-size: 12px;
+	}
+
+	.pi-board,
+	.pi-side__panel {
+		grid-area: slot;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.pi-side__panel + .pi-side__panel {
+		border-top: 0;
+	}
+
+	.pi:not([data-tab="board"]) .pi-board,
+	.pi:not([data-tab="source"]) .pi-side__panel[data-panel="source"],
+	.pi:not([data-tab="registers"]) .pi-side__panel[data-panel="registers"],
+	.pi:not([data-tab="bus"]) .pi-side__panel[data-panel="bus"] {
+		visibility: hidden;
+	}
+
+	.pi-scope {
+		grid-area: scope;
+		border-top: 2px solid var(--pi-rule);
+	}
+
+	.pi-tag[data-id="link"],
+	.pi-tag[data-id="header"] {
+		display: none;
+	}
+
+	.pi-deck {
+		grid-area: deck;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas: "knob readout" "knob buttons" "chips chips";
+		align-items: end;
+		gap: 8px 14px;
+		padding: 8px 12px 10px;
+	}
+
+	.pi-knob {
+		grid-area: knob;
+		grid-template-columns: 28px 68px 28px;
+		grid-template-rows: 68px auto;
+		align-self: center;
+	}
+
+	.pi-knob__dial {
+		width: 68px;
+		height: 68px;
+	}
+
+	.pi .pi-knob__step {
+		width: 28px;
+		height: 28px;
+	}
+
+	.pi-knob__value {
+		font-size: 14px;
+	}
+
+	.pi-readout {
+		grid-area: readout;
+		align-self: start;
+	}
+
+	.pi-readout__time {
+		font-size: 15px;
+	}
+
+	.pi-readout__rate {
+		font-size: 12px;
+		line-height: 1.25;
+	}
+
+	.pi-buttons {
+		grid-area: buttons;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 6px;
+	}
+
+	.pi-chips {
+		grid-area: chips;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 6px;
+	}
+
+	.pi-chips > legend {
+		float: left;
+		grid-column: 1 / -1;
+		width: 100%;
+		margin-bottom: 4px;
+		text-align: left;
+	}
+
+	.pi .pi-chip {
+		min-height: 30px;
+		padding: 0 4px;
+		font-size: 12px;
+	}
+
+	.pi-source__head,
+	.pi-regs,
+	.pi-buslog {
+		padding-inline: 12px;
+	}
+
+	.pi-source__head {
+		padding-block: 8px 6px;
+	}
+}
+
+@media (max-width: 360px) {
+	.pi-deck {
+		grid-template-areas: "knob readout" "buttons buttons" "chips chips";
+	}
+
+	.pi-readout__time {
+		font-size: 14px;
+	}
+}

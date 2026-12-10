@@ -55,6 +55,15 @@ export interface Experiment {
 
 export const experiments: Experiment[] = [
 	{
+		id: "seconds-per-division",
+		number: 34,
+		title: "Seconds per Division",
+		line: "A Raspberry Pi 5 emulated in the browser one instruction at a time, under a logic analyzer whose timebase knob runs from one second a division down to a single instruction, so you can watch a blink cross the PCIe link to the I/O chip.",
+		stack: ["Rust", "WASM", "AArch64", "three.js", "Raspberry Pi 5"],
+		href: "/experiments/seconds-per-division",
+		topics: ["systems", "graphics"],
+	},
+	{
 		id: "thread-count",
 		number: 33,
 		title: "Thread Count",
