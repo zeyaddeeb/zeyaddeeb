@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.17.0] - 2026-12-10
+
+### Features
+
+- Adding a pi model
+
 ## [www-v0.16.0] - 2026-12-09
 
 ### Features
