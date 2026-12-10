@@ -1,5 +1,11 @@
 # Changelog
 
+## [voice-v0.9.1] - 2026-12-10
+
+### Bug Fixes
+
+- Visual defects
+
 ## [voice-v0.9.0] - 2026-12-09
 
 ### Features

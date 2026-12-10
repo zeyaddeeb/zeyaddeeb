@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.7.1] - 2026-12-10
+
+### Bug Fixes
+
+- Visual defects
+
 ## [crdt-v0.7.0] - 2026-12-09
 
 ### Features

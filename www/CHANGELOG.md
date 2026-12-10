@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.17.1] - 2026-12-10
+
+### Bug Fixes
+
+- Visual defects
+
 ## [www-v0.17.0] - 2026-12-10
 
 ### Features
