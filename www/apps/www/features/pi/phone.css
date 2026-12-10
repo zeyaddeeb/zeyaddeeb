@@ -98,7 +98,7 @@
 	}
 
 	.pi-board,
-	.pi-side__panel {
+	.pi-side__panel[data-panel] {
 		grid-area: slot;
 		min-height: 0;
 		overflow: hidden;
@@ -106,6 +106,12 @@
 
 	.pi-side__panel + .pi-side__panel {
 		border-top: 0;
+	}
+
+	.pi-side__panel[data-panel="registers"] {
+		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--pi-rule) transparent;
 	}
 
 	.pi:not([data-tab="board"]) .pi-board,
@@ -205,6 +211,16 @@
 
 	.pi-source__head {
 		padding-block: 8px 6px;
+	}
+
+	.pi-source__head > .pi-label {
+		display: none;
+	}
+}
+
+@media (max-width: 820px) and (max-height: 720px) {
+	.pi {
+		grid-template-rows: auto minmax(0, 1fr) 150px auto;
 	}
 }
 

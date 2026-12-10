@@ -13,6 +13,7 @@ import { EMPTY, type Store } from "./snapshot";
 import { duration } from "./timebase";
 
 const LINE_HEIGHT = 18;
+const CODE_PAD = 6;
 
 export function SourceView({ store }: { store: Store }) {
 	const snap = useSyncExternalStore(store.subscribe, store.get, () => EMPTY);
@@ -45,7 +46,10 @@ export function SourceView({ store }: { store: Store }) {
 		const high = (line - 1) * LINE_HEIGHT - LINE_HEIGHT * 2;
 
 		if (node.scrollTop < low || node.scrollTop > high)
-			node.scrollTop = Math.max(0, want);
+			node.scrollTop = Math.max(
+				0,
+				CODE_PAD + Math.round((want - CODE_PAD) / LINE_HEIGHT) * LINE_HEIGHT,
+			);
 	}, [line, file]);
 
 	let status = "running";
@@ -60,13 +64,14 @@ export function SourceView({ store }: { store: Store }) {
 		<section className="pi-source" aria-label="Source code">
 			<header className="pi-source__head">
 				<p className="pi-label">Source</p>
-				<p
-					className="pi-crumbs"
-					data-ink
-					style={{ "--lead": trail.lead } as CSSProperties}
-					title={trail.title}
-				>
-					{trail.text}
+				<p className="pi-crumbs" title={trail.title}>
+					<span
+						className="pi-crumbs__trail"
+						data-ink
+						style={{ "--lead": trail.lead } as CSSProperties}
+					>
+						{trail.text}
+					</span>
 				</p>
 			</header>
 			<div className="pi-source__lines" ref={box} tabIndex={-1}>

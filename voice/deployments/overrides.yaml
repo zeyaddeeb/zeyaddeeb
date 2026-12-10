@@ -43,7 +43,7 @@ istio:
     enabled: true
     namespace: istio-ingress
     annotations:
-      external-dns.alpha.kubernetes.io/hostname: voice.zeyaddeeb.com
+      external-dns.kubernetes.io/hostname: voice.zeyaddeeb.com
     selector:
       istio: ingressgateway-public
     hosts:
