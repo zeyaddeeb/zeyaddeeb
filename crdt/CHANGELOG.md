@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.8.0] - 2026-12-13
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [crdt-v0.7.1] - 2026-12-10
 
 ### Bug Fixes

@@ -1,5 +1,11 @@
 # Changelog
 
+## [capacity-v0.10.0] - 2026-12-13
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [capacity-v0.9.0] - 2026-12-09
 
 ### Features
