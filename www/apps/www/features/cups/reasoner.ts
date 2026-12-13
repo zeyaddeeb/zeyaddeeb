@@ -2,12 +2,7 @@ import type { Belief } from "./follow";
 import { argmax } from "./task";
 
 export type Phase =
-	| "queued"
-	| "thinking"
-	| "finished"
-	| "answered"
-	| "spent"
-	| "failed";
+	"queued" | "thinking" | "finished" | "answered" | "spent" | "failed";
 
 export interface Probe {
 	at: number;

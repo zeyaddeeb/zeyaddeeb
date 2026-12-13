@@ -11,13 +11,7 @@ const PLANS = ["stop", "lift", "leave"] as const;
 export type Plan = (typeof PLANS)[number];
 
 export type Habit =
-	| "clean"
-	| "short"
-	| "back"
-	| "fake"
-	| "dry"
-	| "stopped"
-	| "out";
+	"clean" | "short" | "back" | "fake" | "dry" | "stopped" | "out";
 
 export interface Verdict {
 	habit: Habit;

@@ -1,8 +1,7 @@
 import type { z } from "zod";
 
 export type WriteResult<T> =
-	| { success: true; data: T }
-	| { success: false; error: string };
+	{ success: true; data: T } | { success: false; error: string };
 
 export function ok<T>(data: T): WriteResult<T> {
 	return { success: true, data };

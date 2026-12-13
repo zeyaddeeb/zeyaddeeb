@@ -9,13 +9,7 @@ import type {
 } from "./protocol";
 
 export type GridPhase =
-	| "guide"
-	| "plan"
-	| "thinking"
-	| "solved"
-	| "ask"
-	| "told"
-	| "play";
+	"guide" | "plan" | "thinking" | "solved" | "ask" | "told" | "play";
 
 export type Extreme = "max" | "min";
 

@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@chenglou/pretext": "^1.0.0",
-    "@rerun-io/web-viewer": "0.45.0",
+    "@rerun-io/web-viewer": "0.46.1",
     "@zeyaddeeb/ui": "workspace:*",
     "@zeyaddeeb/wasm": "workspace:*",
     "framer-motion": "catalog:",

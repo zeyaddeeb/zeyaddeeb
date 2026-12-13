@@ -11,8 +11,7 @@ import {
 import { CUPS_SERVICE_URL, runCredential } from "./service";
 
 export type Asked =
-	| { ok: true; id: string }
-	| { ok: false; reason: "off" | "busy" | "down" };
+	{ ok: true; id: string } | { ok: false; reason: "off" | "busy" | "down" };
 
 async function drop(value: string | undefined) {
 	const old = runCredential(value);

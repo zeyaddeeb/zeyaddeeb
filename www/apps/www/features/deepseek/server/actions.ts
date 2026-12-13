@@ -6,8 +6,7 @@ import { commandSchema, sessionCookie, sessionIdSchema } from "./input";
 import { DEEPSEEK_SERVICE_URL, sessionCredential } from "./service";
 
 export type Created =
-	| { ok: true; session: SessionView }
-	| { ok: false; reason: "full" | "down" };
+	{ ok: true; session: SessionView } | { ok: false; reason: "full" | "down" };
 
 export async function createSession(): Promise<Created> {
 	try {

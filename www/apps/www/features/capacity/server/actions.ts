@@ -125,8 +125,7 @@ async function post<T>(
 }
 
 export type SolveResult =
-	| { ok: true; solved: Solved }
-	| { ok: false; reason: "down" | "invalid" };
+	{ ok: true; solved: Solved } | { ok: false; reason: "down" | "invalid" };
 
 export async function solveLevel(
 	level: string,
@@ -143,8 +142,7 @@ export async function solveLevel(
 }
 
 export type GridSolveResult =
-	| { ok: true; solved: GridSolved }
-	| { ok: false; reason: "down" | "invalid" };
+	{ ok: true; solved: GridSolved } | { ok: false; reason: "down" | "invalid" };
 
 export async function solveGrid(
 	level: string,
@@ -166,8 +164,7 @@ export async function solveGrid(
 }
 
 export type PlanSolveResult =
-	| { ok: true; solved: PlanSolved }
-	| { ok: false; reason: "down" | "invalid" };
+	{ ok: true; solved: PlanSolved } | { ok: false; reason: "down" | "invalid" };
 
 export async function solvePlan(
 	level: string,

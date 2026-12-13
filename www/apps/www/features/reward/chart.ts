@@ -36,14 +36,7 @@ const ART = [
 ];
 
 export type Kind =
-	| "water"
-	| "land"
-	| "pier"
-	| "post"
-	| "finish"
-	| "rock"
-	| "tower"
-	| "wall";
+	"water" | "land" | "pier" | "post" | "finish" | "rock" | "tower" | "wall";
 
 const KINDS: Record<string, Kind> = {
 	".": "water",

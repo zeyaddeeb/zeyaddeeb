@@ -1,9 +1,5 @@
 export type ClaimStep =
-	| "statements"
-	| "mathlib"
-	| "exception"
-	| "zeta"
-	| "primitive";
+	"statements" | "mathlib" | "exception" | "zeta" | "primitive";
 
 export interface ClaimLine {
 	key: ClaimStep;

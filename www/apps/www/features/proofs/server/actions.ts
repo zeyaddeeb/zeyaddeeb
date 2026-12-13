@@ -10,8 +10,7 @@ const checkSchema = z.strictObject({
 });
 
 export type Loaded =
-	| { ok: true; levels: LevelStart[] }
-	| { ok: false; reason: "down" };
+	{ ok: true; levels: LevelStart[] } | { ok: false; reason: "down" };
 
 export async function loadLevels(): Promise<Loaded> {
 	try {

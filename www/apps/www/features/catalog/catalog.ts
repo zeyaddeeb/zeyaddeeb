@@ -1,13 +1,7 @@
 import { pageMetadata } from "@zeyaddeeb/ui/seo";
 
 export type Topic =
-	| "ai"
-	| "math"
-	| "graphics"
-	| "design"
-	| "systems"
-	| "sound"
-	| "other";
+	"ai" | "math" | "graphics" | "design" | "systems" | "sound" | "other";
 
 export const topics: { value: Topic; label: string }[] = [
 	{ value: "ai", label: "AI" },

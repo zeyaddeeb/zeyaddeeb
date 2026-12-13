@@ -12,12 +12,7 @@ import type {
 } from "./protocol";
 
 export type PlanPhase =
-	| "guide"
-	| "plan"
-	| "thinking"
-	| "solved"
-	| "guess"
-	| "told";
+	"guide" | "plan" | "thinking" | "solved" | "guess" | "told";
 
 export type PlanOutcome =
 	| { kind: "start"; project: string; period: number | null }

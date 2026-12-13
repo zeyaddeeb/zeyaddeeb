@@ -1,10 +1,5 @@
 export type TuneId =
-	| "charleston"
-	| "salsa"
-	| "twist"
-	| "fiesta"
-	| "polka"
-	| "korobeiniki";
+	"charleston" | "salsa" | "twist" | "fiesta" | "polka" | "korobeiniki";
 
 export interface Tune {
 	id: TuneId;

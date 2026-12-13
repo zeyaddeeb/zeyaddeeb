@@ -1,10 +1,5 @@
 export type RequestId =
-	| "rename"
-	| "json"
-	| "rewrite"
-	| "think"
-	| "code"
-	| "prose";
+	"rename" | "json" | "rewrite" | "think" | "code" | "prose";
 
 export interface LoomRequest {
 	id: RequestId;

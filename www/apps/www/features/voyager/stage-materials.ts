@@ -841,8 +841,7 @@ const FLOOR = 0.035;
 const INSTRUMENTS = new Set(["scan", "crs", "lecp", "pls"]);
 
 type Shape =
-	| readonly [number, number, number, number]
-	| readonly [number, number, number];
+	readonly [number, number, number, number] | readonly [number, number, number];
 
 interface Zone {
 	parts: readonly string[];

@@ -17,12 +17,7 @@ export type Kind =
 	| "question";
 
 export type Relation =
-	| "implies"
-	| "equivalent"
-	| "uses"
-	| "supports"
-	| "refutes"
-	| "analogy";
+	"implies" | "equivalent" | "uses" | "supports" | "refutes" | "analogy";
 
 export interface Evidence {
 	episode: number;

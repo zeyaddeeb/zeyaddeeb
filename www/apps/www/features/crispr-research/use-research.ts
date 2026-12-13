@@ -6,11 +6,7 @@ import { initial, type Live, reduce, refreshed } from "./reduce";
 import { loadShift } from "./server/actions";
 
 export type Connection =
-	| "waking"
-	| "live"
-	| "reconnecting"
-	| "paused"
-	| "closed";
+	"waking" | "live" | "reconnecting" | "paused" | "closed";
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;

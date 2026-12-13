@@ -6,12 +6,7 @@ import type { About, Envelope, Front, Overview, Strip } from "./protocol";
 import { initial, type Live, lineage, reduce } from "./reduce";
 
 export type Connection =
-	| "waking"
-	| "live"
-	| "reconnecting"
-	| "paused"
-	| "closed"
-	| "off";
+	"waking" | "live" | "reconnecting" | "paused" | "closed" | "off";
 
 interface Shift {
 	live: Live | null;

@@ -4,11 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { clamp } from "@/lib/math";
 
 type Status =
-	| "Pending"
-	| "ContainerCreating"
-	| "Running"
-	| "OOMKilled"
-	| "Terminating";
+	"Pending" | "ContainerCreating" | "Running" | "OOMKilled" | "Terminating";
 
 interface Pod {
 	name: string;

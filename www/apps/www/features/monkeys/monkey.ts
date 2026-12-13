@@ -19,12 +19,7 @@ export function strike(random: () => number): Digit {
 }
 
 export type Verdict =
-	| "satisfactory"
-	| "stuck"
-	| "silent"
-	| "unknown"
-	| "clash"
-	| "malformed";
+	"satisfactory" | "stuck" | "silent" | "unknown" | "clash" | "malformed";
 
 export function nextSheet(verdict: Verdict, digits: number) {
 	if (digits >= SHEET_DIGITS) return true;
