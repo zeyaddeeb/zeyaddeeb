@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.19.0] - 2026-12-14
+
+### Features
+
+- Golden
+
 ## [www-v0.18.0] - 2026-12-13
 
 ### Dependency Updates
