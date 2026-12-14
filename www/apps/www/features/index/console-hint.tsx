@@ -4,7 +4,10 @@ import { useEffect } from "react";
 import { secrets } from "@/features/catalog/catalog";
 
 const PROMPT = "C:\\EXPERIMENTS>";
-const RELEASED = "01/07/2003  12:00 AM";
+const RELEASED: Record<string, string> = {
+	"desktop-disco": "01/07/2003  12:00 AM",
+	"no-sleeve": "08/20/1977  10:29 AM",
+};
 const SCREEN =
 	"background:#000;color:#c0c0c0;font:12px/1.5 'Lucida Console',Consolas,Menlo,monospace";
 const BUTTON =
@@ -23,8 +26,8 @@ const short = (name: string) =>
 
 function listing() {
 	const rows = secrets.map(
-		({ href }) =>
-			`${RELEASED}    <DIR>          ${short(folder(href)).padEnd(12)} ${folder(href)}`,
+		({ id, href }) =>
+			`${RELEASED[id]}    <DIR>          ${short(folder(href)).padEnd(12)} ${folder(href)}`,
 	);
 	const lines = [
 		"",
@@ -44,26 +47,32 @@ function listing() {
 	return lines.map((line) => ` ${line}`.padEnd(wide)).join("\n");
 }
 
-function tell(href: string) {
+function tell() {
 	console.log(`%c${listing()}`, SCREEN);
-	console.log(
-		`%cstart%c() and Enter opens it. Or click ${window.location.origin}${href}`,
-		BUTTON,
-		PLAIN,
-	);
+
+	for (const { href } of secrets)
+		console.log(
+			`%cstart%c("${folder(href)}") and Enter opens it. Or click ${window.location.origin}${href}`,
+			BUTTON,
+			PLAIN,
+		);
+}
+
+function start(name?: string) {
+	const found = name
+		? secrets.find(({ href }) => folder(href) === name.toLowerCase())
+		: secrets[0];
+
+	if (!found) return `Windows cannot find '${name}'.`;
+
+	window.location.assign(found.href);
 }
 
 export function ConsoleHint() {
 	useEffect(() => {
-		const [first] = secrets;
+		Object.assign(window, { start });
 
-		if (!first) return;
-
-		Object.assign(window, {
-			start: () => window.location.assign(first.href),
-		});
-
-		if (!told) tell(first.href);
+		if (!told) tell();
 
 		told = true;
 

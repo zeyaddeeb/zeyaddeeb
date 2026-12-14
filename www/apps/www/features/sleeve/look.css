@@ -1,0 +1,79 @@
+.ns-scope {
+	position: absolute;
+	top: 6%;
+	right: 4%;
+	height: 64%;
+	aspect-ratio: 1;
+	overflow: hidden;
+	border: 3px solid var(--paper);
+	border-radius: 50%;
+	background: var(--ns-back);
+	opacity: 0;
+	transform: scale(0.94);
+	transition:
+		opacity var(--dur-2) var(--ease),
+		transform var(--dur-2) var(--ease);
+	pointer-events: none;
+}
+
+.ns-scope[data-shown] {
+	opacity: 1;
+	transform: none;
+}
+
+.ns-scope img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.ns-scope span {
+	position: absolute;
+	inset: 9% 0 auto;
+	font: 500 13px / 1.2 var(--font-display);
+	text-align: center;
+}
+
+.ns-asides {
+	position: absolute;
+	right: 10px;
+	bottom: 10px;
+	display: flex;
+	gap: 8px;
+	pointer-events: none;
+}
+
+.ns .ns-asides .ns-button {
+	border-color: var(--ns-line);
+	background: var(--ns-back);
+	opacity: 0;
+	transition: opacity var(--dur-2) var(--ease);
+}
+
+.ns .ns-asides .ns-button[data-shown] {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.ns .ns-asides .ns-button[aria-pressed="true"] {
+	background: var(--paper);
+}
+
+.ns-asides span,
+.ns-turn__try .ns-button span {
+	grid-area: 1 / 1;
+	visibility: hidden;
+}
+
+.ns-asides span[data-shown],
+.ns-turn__try .ns-button span[data-shown] {
+	visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ns-scope,
+	.ns .ns-asides .ns-button {
+		transition: none;
+	}
+}

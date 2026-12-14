@@ -385,6 +385,15 @@ export const secrets: Experiment[] = [
 		href: "/experiments/desktop-disco",
 		topics: ["sound", "graphics"],
 	},
+	{
+		id: "no-sleeve",
+		number: 0,
+		title: "No Sleeve",
+		line: "An alien finds the Voyager Golden Record, but the sleeve with the instructions is gone. Wrap the groove into rows until the pictures in it stand up, then look at what its makers left between them.",
+		stack: ["TypeScript", "Canvas", "Web Audio", "NumPy"],
+		href: "/experiments/no-sleeve",
+		topics: ["sound", "graphics"],
+	},
 ];
 
 const isSecret = (id: string) => secrets.some((e) => e.id === id);

@@ -1,0 +1,193 @@
+.ns-stops {
+	display: grid;
+	grid-template:
+		"one all" minmax(0, 1fr)
+		"turn turn" 150px / minmax(0, 1.5fr) minmax(0, 1fr);
+	gap: 16px 24px;
+	min-width: 0;
+	min-height: 0;
+	padding: 16px 18px;
+}
+
+.ns-stops__missing {
+	align-self: center;
+	margin: 0;
+	padding: 24px;
+	text-align: center;
+}
+
+.ns-stops__one {
+	grid-area: one;
+	display: grid;
+	grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 40px 66px;
+	gap: 8px;
+	min-height: 0;
+}
+
+.ns-stops__all {
+	grid-area: all;
+	display: grid;
+	grid-template-rows: minmax(0, 1fr) 114px;
+	gap: 8px;
+	min-height: 0;
+}
+
+.ns-stops__say {
+	margin: 0;
+	font-size: 15px;
+	line-height: 1.4;
+	text-wrap: pretty;
+}
+
+.ns-lane,
+.ns-shake,
+.ns-turn__waits {
+	position: relative;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--ns-faint);
+}
+
+.ns-lane svg,
+.ns-shake svg,
+.ns-turn__waits svg {
+	position: absolute;
+	inset: 26px 0 0;
+	width: 100%;
+	height: calc(100% - 26px);
+}
+
+.ns-lane path,
+.ns-shake path,
+.ns-turn__waits path {
+	fill: none;
+	vector-effect: non-scaling-stroke;
+	stroke-linecap: round;
+}
+
+.ns-lane .ns-label,
+.ns-shake .ns-label,
+.ns-turn__waits .ns-label {
+	position: absolute;
+	top: 8px;
+	left: 10px;
+}
+
+.ns-lane .ns-lane__stop,
+.ns-shake .ns-lane__stop {
+	stroke: var(--ns-line);
+	stroke-width: 1;
+}
+
+.ns-lane .ns-lane__ticks {
+	stroke: var(--yellow);
+	stroke-width: 5;
+}
+
+.ns-lane[data-side="two"] .ns-lane__ticks {
+	stroke: var(--blue);
+}
+
+.ns-shake .ns-shake__all {
+	stroke: var(--paper);
+	stroke-width: 1;
+	opacity: 0.16;
+}
+
+.ns-shake .ns-shake__now {
+	stroke: var(--red);
+	stroke-width: 2.5;
+}
+
+.ns-stops__pick {
+	display: grid;
+	grid-template-columns: 40px minmax(0, 1fr) 40px;
+	gap: 12px;
+}
+
+.ns .ns-stops__pick .ns-button {
+	padding: 0;
+}
+
+.ns-picker {
+	position: relative;
+	margin-inline: 8px;
+	touch-action: pan-y;
+	cursor: ew-resize;
+}
+
+.ns-picker__track {
+	position: absolute;
+	inset: calc(50% - 1px) 0 auto;
+	height: 2px;
+	background: var(--ns-line);
+}
+
+.ns-picker__at {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.ns-picker__at i {
+	position: absolute;
+	top: 50%;
+	left: -8px;
+	width: 16px;
+	height: 16px;
+	margin-top: -8px;
+	border-radius: 50%;
+	background: var(--paper);
+}
+
+.ns-turn {
+	grid-area: turn;
+	display: grid;
+	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+	gap: 24px;
+	min-height: 0;
+	padding-top: 16px;
+	border-top: 1px solid var(--ns-rule);
+}
+
+.ns-turn__waits .ns-turn__theirs {
+	stroke: var(--paper);
+	stroke-width: 4;
+	opacity: 0.5;
+}
+
+.ns-turn__waits .ns-turn__now {
+	stroke: var(--ns-line);
+	stroke-width: 1;
+}
+
+.ns-turn__waits .ns-turn__yours {
+	stroke: var(--red);
+	stroke-width: 8;
+}
+
+.ns-turn__try {
+	display: grid;
+	grid-template-rows: 44px minmax(0, 1fr);
+	gap: 10px;
+}
+
+.ns-turn__try p {
+	margin: 0;
+	font-size: 15px;
+	line-height: 1.4;
+	text-wrap: pretty;
+}
+
+.ns .ns-turn__try .ns-button {
+	min-height: 44px;
+	border-color: var(--yellow);
+	background: var(--yellow);
+	color: var(--ink);
+	font-size: 15px;
+}
+
+.ns .ns-turn__try .ns-button[data-running] {
+	border-color: var(--red);
+	background: var(--red);
+}
