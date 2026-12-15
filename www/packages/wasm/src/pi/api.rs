@@ -5,9 +5,7 @@ use super::decode::decode;
 use super::disasm::disassemble;
 use super::machine::{Machine, CORES};
 use super::rp1::UART_CLOCK_HZ;
-use super::trace::{
-    BUS_STRIDE, CORE_STRIDE, FRAME_STRIDE, INSTR_STRIDE, PIN_STRIDE, WRITE_STRIDE,
-};
+use super::trace::{BUS_STRIDE, CORE_STRIDE, FRAME_STRIDE, INSTR_STRIDE, PIN_STRIDE, WRITE_STRIDE};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 

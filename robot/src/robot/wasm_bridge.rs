@@ -51,6 +51,7 @@ pub struct WsBridge {
 }
 
 unsafe impl Send for WsBridge {}
+
 unsafe impl Sync for WsBridge {}
 
 impl WsBridge {

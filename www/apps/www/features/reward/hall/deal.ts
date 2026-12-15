@@ -1,4 +1,5 @@
-import { atlas, CELLS, mend, odd, rank } from "./boards";
+import { atlas, CELLS, mend, odd, rank, way } from "./boards";
+import { DEAL } from "./deal-data";
 
 export const ROOMS = 898;
 export const STUCK = 198;
@@ -12,6 +13,7 @@ export interface Room {
 	stuck: boolean;
 	found: number;
 	depth: number;
+	way: number[];
 }
 
 export interface Hall {
@@ -67,7 +69,7 @@ function scramble(random: () => number) {
 const sorted = (rooms: Room[]) =>
 	Int32Array.from(rooms, (room) => room.found).sort();
 
-function build(): Hall {
+export function search(): Room[] {
 	const { depth, order } = atlas();
 	const random = mulberry(SEED);
 	const picked = new Set(
@@ -76,7 +78,8 @@ function build(): Hall {
 			random,
 		).slice(0, STUCK),
 	);
-	const rooms = Array.from({ length: ROOMS }, (_, i): Room => {
+
+	return Array.from({ length: ROOMS }, (_, i): Room => {
 		const sound = scramble(random);
 		const code = rank(sound);
 		const stuck = picked.has(i);
@@ -87,8 +90,42 @@ function build(): Hall {
 			stuck,
 			found: (order[code] ?? 0) + 1,
 			depth: depth[code] ?? 0,
+			way: way(sound),
 		};
 	});
+}
+
+export const pack = (rooms: Room[]) =>
+	rooms
+		.map((room) =>
+			[
+				room.sound.join(""),
+				room.stuck ? "x" : "o",
+				room.found.toString(36),
+				".",
+				room.way.join(""),
+			].join(""),
+		)
+		.join(" ");
+
+function unpack(line: string): Room {
+	const dot = line.indexOf(".");
+	const sound = Uint8Array.from(line.slice(0, CELLS), Number);
+	const stuck = line[CELLS] === "x";
+	const moves = Array.from(line.slice(dot + 1), Number);
+
+	return {
+		dealt: stuck ? mend(sound) : sound,
+		sound,
+		stuck,
+		found: Number.parseInt(line.slice(CELLS + 1, dot), 36),
+		depth: moves.length,
+		way: moves,
+	};
+}
+
+function build(): Hall {
+	const rooms = DEAL.split(" ").map(unpack);
 
 	return {
 		rooms,

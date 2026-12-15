@@ -65,10 +65,10 @@ export class Link {
 	) {}
 
 	async open(speaking: boolean): Promise<Opened> {
-		this.audio = new AudioContext();
 		this.speaker = new Speaker();
 
 		if (speaking) {
+			this.audio = new AudioContext();
 			this.microphone = await navigator.mediaDevices.getUserMedia({
 				audio: {
 					channelCount: 1,

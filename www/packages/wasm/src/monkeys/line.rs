@@ -264,7 +264,10 @@ mod tests {
         assert_eq!(parse("3133"), Err(ParseError::Unfinished));
         assert!(matches!(parse("313324317313"), Err(ParseError::Unfinished)));
         assert!(matches!(parse("33"), Err(ParseError::Unexpected { at: 1 })));
-        assert!(matches!(parse("313327317"), Err(ParseError::Unexpected { .. })));
+        assert!(matches!(
+            parse("313327317"),
+            Err(ParseError::Unexpected { .. })
+        ));
     }
 
     #[test]

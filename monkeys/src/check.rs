@@ -185,7 +185,10 @@ fn closure(lines: &[Line], n: usize) -> Result<Verdict, String> {
             .copied()
             .filter(|(a, b)| group.contains(a) && group.contains(b))
             .collect();
-        let ways: BTreeSet<u8> = inner.iter().map(|&(a, _)| line_at(a).step.digit()).collect();
+        let ways: BTreeSet<u8> = inner
+            .iter()
+            .map(|&(a, _)| line_at(a).step.digit())
+            .collect();
         let way = match (ways.contains(&b'4'), ways.contains(&b'5')) {
             (true, false) => Move::Left,
             (false, true) => Move::Right,
@@ -199,7 +202,9 @@ fn closure(lines: &[Line], n: usize) -> Result<Verdict, String> {
             .copied()
             .filter(|&(a, _)| line_at(a).step == Move::Stay)
             .collect();
-        if group.iter().any(|&w| reach(w, &stays, count)[w]) || group.iter().any(|&w| ahead_fresh(w, way)) {
+        if group.iter().any(|&w| reach(w, &stays, count)[w])
+            || group.iter().any(|&w| ahead_fresh(w, way))
+        {
             figures_forever = false;
             break;
         }

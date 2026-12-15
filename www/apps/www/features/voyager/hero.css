@@ -247,12 +247,14 @@
 	top: 0;
 	right: 0;
 	left: 0;
-	height: 1px;
+	height: 3px;
 	background: var(--vg-rule-2);
+	transform: scaleY(calc(1 / 3));
+	transform-origin: top;
 }
 
 .vg-hero__item[data-on]::before {
-	height: 3px;
+	transform: none;
 	background: var(--vg-gold);
 }
 
@@ -278,7 +280,7 @@
 @media (prefers-reduced-motion: no-preference) {
 	.vg-hero__item::before {
 		transition:
-			height 240ms var(--vg-ease),
+			transform 240ms var(--vg-ease),
 			background-color 240ms var(--vg-fade);
 	}
 

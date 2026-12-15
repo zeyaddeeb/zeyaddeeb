@@ -204,6 +204,7 @@ struct Reader {
     state: AppState,
     session: Arc<Session>,
 }
+
 impl Drop for Reader {
     fn drop(&mut self) {
         self.state.disconnected(&self.session);

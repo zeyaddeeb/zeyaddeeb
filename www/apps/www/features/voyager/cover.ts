@@ -128,4 +128,6 @@ export const pulsars: Pulsar[] = [
 
 export const period = (p: Pulsar) => Number.parseInt(p.bits, 2) * HYDROGEN_S;
 
-export const grouped = (n: bigint | number) => n.toLocaleString("en-US");
+const numberFormat = new Intl.NumberFormat("en-US");
+
+export const grouped = (n: bigint | number) => numberFormat.format(n);

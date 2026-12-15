@@ -40,6 +40,7 @@ impl Vocabulary {
             })
             .collect()
     }
+
     pub fn decode(&self, ids: &[u32]) -> String {
         ids.iter()
             .filter_map(|&id| self.words.get(id as usize))
@@ -419,6 +420,7 @@ pub struct Example {
     pub answer: String,
     pub held_out: bool,
 }
+
 impl Example {
     pub fn prompt(&self) -> String {
         format!("{} {}", self.code, self.question)
@@ -574,13 +576,16 @@ pub fn held_out_set() -> Vec<Example> {
 
 #[derive(Clone)]
 pub struct Rng(pub u64);
+
 impl Rng {
     pub fn new(seed: u64) -> Self {
         Self(seed.max(1))
     }
+
     pub fn below(&mut self, n: usize) -> usize {
         ((self.uniform() * n as f64) as usize).min(n.saturating_sub(1))
     }
+
     pub fn uniform(&mut self) -> f64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
@@ -588,6 +593,7 @@ impl Rng {
 
         ((self.0 >> 11) as f64 + 0.5) / ((1u64 << 53) as f64)
     }
+
     pub fn normal(&mut self) -> f32 {
         ((-2.0 * self.uniform().ln()).sqrt() * (std::f64::consts::TAU * self.uniform()).cos())
             as f32
@@ -597,6 +603,7 @@ impl Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn hostile_expressions_return_errors() {
         assert!(evaluate("let x = -(-32 * 64 * 64 * 64 * 64 * 4);", "x").is_err());
@@ -623,6 +630,7 @@ mod tests {
         assert!(evaluate("let x = if true { 1 } else { false };", "x").is_err());
         assert!(evaluate("std::process::exit(0)", "x").is_err());
     }
+
     #[test]
     fn generated_answers_and_splits() {
         let v = Vocabulary::default();

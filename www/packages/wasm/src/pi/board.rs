@@ -315,7 +315,18 @@ impl Board {
 impl Bus for Board {
     fn fetch(&mut self, core: u8, time: u64, addr: u64, cached: bool) -> Result<(u32, u64), Fault> {
         let Target::Dram(at) = target(addr, 2) else {
-            self.record(core, addr, time, time, time, addr, 0, kind::FAULT, 2, unit::UNMAPPED);
+            self.record(
+                core,
+                addr,
+                time,
+                time,
+                time,
+                addr,
+                0,
+                kind::FAULT,
+                2,
+                unit::UNMAPPED,
+            );
             return Err(Fault::External);
         };
         let word = u32::from_le_bytes(self.dram[at..at + 4].try_into().unwrap_or([0; 4]));
@@ -323,7 +334,11 @@ impl Bus for Board {
             return Ok((word, 0));
         }
         let cost = LATENCY.dram;
-        let (size, base) = if cached { (6, addr & !(LINE - 1)) } else { (2, addr) };
+        let (size, base) = if cached {
+            (6, addr & !(LINE - 1))
+        } else {
+            (2, addr)
+        };
         self.record(
             core,
             addr,
@@ -339,7 +354,14 @@ impl Bus for Board {
         Ok((word, cost))
     }
 
-    fn read(&mut self, core: u8, time: u64, pc: u64, addr: u64, size: u8) -> Result<(u64, u64), Fault> {
+    fn read(
+        &mut self,
+        core: u8,
+        time: u64,
+        pc: u64,
+        addr: u64,
+        size: u8,
+    ) -> Result<(u64, u64), Fault> {
         self.settle(time);
         let place = target(addr, size);
         match place {
@@ -349,35 +371,88 @@ impl Bus for Board {
                 bytes[..n].copy_from_slice(&self.dram[at..at + n]);
                 let value = u64::from_le_bytes(bytes);
                 let cost = LATENCY.dram;
-                self.record(core, pc, time, time + cost, time + cost, addr, value, kind::READ, size, unit::DRAM);
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    time + cost,
+                    time + cost,
+                    addr,
+                    value,
+                    kind::READ,
+                    size,
+                    unit::DRAM,
+                );
                 Ok((value, cost))
             }
             Target::Rp1(rp1) => {
                 let issue = time.max(self.link_ready);
                 self.link_ready = issue + LATENCY.pcie_issue;
-                let arrive = (issue + LATENCY.pcie_link).max(self.last_arrival + LATENCY.rio_pacing);
+                let arrive =
+                    (issue + LATENCY.pcie_link).max(self.last_arrival + LATENCY.rio_pacing);
                 self.last_arrival = arrive;
                 self.settle(arrive);
                 let value = self.rp1.read(arrive, rp1 & !3) as u64;
                 let back = arrive + LATENCY.pcie_link;
-                self.record(core, pc, time, arrive, back, addr, value, kind::READ, size, rp1::unit_of(rp1));
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    arrive,
+                    back,
+                    addr,
+                    value,
+                    kind::READ,
+                    size,
+                    rp1::unit_of(rp1),
+                );
                 Ok((value, back - time))
             }
             Target::Unmapped => {
-                self.record(core, pc, time, time, time, addr, 0, kind::FAULT, size, unit::UNMAPPED);
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    time,
+                    time,
+                    addr,
+                    0,
+                    kind::FAULT,
+                    size,
+                    unit::UNMAPPED,
+                );
                 Err(Fault::External)
             }
             ref device => {
                 let cost = LATENCY.peripheral;
                 let service = time + cost / 2;
                 let (value, unit) = self.device_read(service, device);
-                self.record(core, pc, time, service, time + cost, addr, value, kind::READ, size, unit);
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    service,
+                    time + cost,
+                    addr,
+                    value,
+                    kind::READ,
+                    size,
+                    unit,
+                );
                 Ok((value, cost))
             }
         }
     }
 
-    fn write(&mut self, core: u8, time: u64, pc: u64, addr: u64, size: u8, value: u64) -> Result<u64, Fault> {
+    fn write(
+        &mut self,
+        core: u8,
+        time: u64,
+        pc: u64,
+        addr: u64,
+        size: u8,
+        value: u64,
+    ) -> Result<u64, Fault> {
         self.settle(time);
         let place = target(addr, size);
         match place {
@@ -385,32 +460,77 @@ impl Bus for Board {
                 let n = 1usize << size;
                 self.dram[at..at + n].copy_from_slice(&value.to_le_bytes()[..n]);
                 let cost = LATENCY.dram;
-                self.record(core, pc, time, time + cost, time + cost, addr, value, kind::WRITE, size, unit::DRAM);
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    time + cost,
+                    time + cost,
+                    addr,
+                    value,
+                    kind::WRITE,
+                    size,
+                    unit::DRAM,
+                );
                 Ok(cost)
             }
             Target::Rp1(rp1) => {
                 let issue = time.max(self.link_ready);
                 let released = issue + LATENCY.pcie_issue;
                 self.link_ready = released;
-                let arrive = (issue + LATENCY.pcie_link).max(self.last_arrival + LATENCY.rio_pacing);
+                let arrive =
+                    (issue + LATENCY.pcie_link).max(self.last_arrival + LATENCY.rio_pacing);
                 self.last_arrival = arrive;
                 self.posted.push_back(Posted {
                     arrive,
                     addr: rp1 & !3,
                     value: value as u32,
                 });
-                self.record(core, pc, time, arrive, released, addr, value, kind::POSTED, size, rp1::unit_of(rp1));
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    arrive,
+                    released,
+                    addr,
+                    value,
+                    kind::POSTED,
+                    size,
+                    rp1::unit_of(rp1),
+                );
                 Ok(released - time)
             }
             Target::Unmapped => {
-                self.record(core, pc, time, time, time, addr, value, kind::FAULT, size, unit::UNMAPPED);
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    time,
+                    time,
+                    addr,
+                    value,
+                    kind::FAULT,
+                    size,
+                    unit::UNMAPPED,
+                );
                 Err(Fault::External)
             }
             ref device => {
                 let cost = LATENCY.peripheral;
                 let service = time + cost / 2;
                 let unit = self.device_write(service, device, value);
-                self.record(core, pc, time, service, time + cost, addr, value, kind::WRITE, size, unit);
+                self.record(
+                    core,
+                    pc,
+                    time,
+                    service,
+                    time + cost,
+                    addr,
+                    value,
+                    kind::WRITE,
+                    size,
+                    unit,
+                );
                 Ok(cost)
             }
         }

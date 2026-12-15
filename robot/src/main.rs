@@ -7,6 +7,21 @@ fn should_reset(training: Option<Res<robot::TrainingState>>) -> bool {
 }
 
 fn main() {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--student") {
+        let values: Result<Vec<f32>, _> = args.map(|a| a.parse()).collect();
+        match values.as_deref() {
+            Ok([x, z, degrees]) if x.is_finite() && z.is_finite() && degrees.is_finite() => {
+                robot::student::play([*x, *z, degrees.to_radians()]);
+            }
+            _ => {
+                eprintln!("Usage: robot --student X_METRES Z_METRES YAW_DEGREES");
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
+
     if std::env::var("HEADLESS").is_ok() {
         println!("=== Basketball Robot Training (headless) ===");
 

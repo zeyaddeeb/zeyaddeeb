@@ -5,7 +5,8 @@ pub const COUNTER_HZ: u64 = 54_000_000;
 pub const TICKS_PER_COUNT: u64 = TICKS_PER_SECOND / COUNTER_HZ;
 
 pub const fn nanos(ns: u64) -> u64 {
-    ns * (TICKS_PER_SECOND / 1_000_000_000) + ns * (TICKS_PER_SECOND % 1_000_000_000) / 1_000_000_000
+    ns * (TICKS_PER_SECOND / 1_000_000_000)
+        + ns * (TICKS_PER_SECOND % 1_000_000_000) / 1_000_000_000
 }
 
 pub const fn cycles(count: u64) -> u64 {

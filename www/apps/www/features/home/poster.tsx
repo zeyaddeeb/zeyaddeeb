@@ -13,14 +13,14 @@ import {
 	useState,
 } from "react";
 import { number } from "@/features/catalog/catalog";
-import { usePresence } from "@/features/live/presence";
+import { useSharedLetters } from "@/features/live/presence";
 import { Invasion } from "@/features/sorts/invasion";
 import { useShortcut } from "@/features/sorts/shortcut";
 import {
 	useReducedMotion,
 	useShouldRun,
 } from "@/lib/hooks/use-animation-activity";
-import { useWasm } from "@/lib/hooks/use-wasm";
+import { useCrdtWasm } from "@/lib/hooks/use-wasm";
 import { clamp } from "@/lib/math";
 import {
 	BASELINE,
@@ -172,8 +172,8 @@ function tick() {
 
 export function Poster({ head }: { head: ReactNode }) {
 	const { peers, peer, cursors, sendCursor, status, text, sequence, insert } =
-		usePresence();
-	const { wasm, error } = useWasm();
+		useSharedLetters();
+	const { wasm, error } = useCrdtWasm();
 	const worldRef = useRef<HTMLDivElement>(null);
 	const boardRef = useRef<HTMLDivElement>(null);
 	const shouldRun = useShouldRun(worldRef);

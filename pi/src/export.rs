@@ -102,12 +102,21 @@ pub fn run(out: &Path) -> Result<()> {
             .find(|s| s.address <= *pc)
             .map(|s| s.name.as_str())
             .unwrap_or("");
-        let function = function_index(own.first().map(|f| f.function.as_str()).filter(|f| !f.is_empty()).unwrap_or(symbol));
+        let function = function_index(
+            own.first()
+                .map(|f| f.function.as_str())
+                .filter(|f| !f.is_empty())
+                .unwrap_or(symbol),
+        );
         let frames = own
             .iter()
             .filter(|f| f.line > 0)
             .map(|f| {
-                let name = if f.function.is_empty() { symbol } else { f.function.as_str() };
+                let name = if f.function.is_empty() {
+                    symbol
+                } else {
+                    f.function.as_str()
+                };
                 [index[f.file.as_str()], f.line, function_index(name)]
             })
             .collect();
@@ -140,7 +149,9 @@ pub fn run(out: &Path) -> Result<()> {
     let json = serde_json::to_string_pretty(&data)?;
     std::fs::write(
         out,
-        format!("import type {{ Guest }} from \"./guest\";\n\nexport const GUEST: Guest = {json};\n"),
+        format!(
+            "import type {{ Guest }} from \"./guest\";\n\nexport const GUEST: Guest = {json};\n"
+        ),
     )?;
     println!(
         "wrote {} ({} bytes of image, {} instructions)",

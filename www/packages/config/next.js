@@ -14,7 +14,7 @@ export function securityHeaders({ frameSrc = [] } = {}) {
 		"style-src 'self' 'unsafe-inline'",
 		"img-src 'self' https: data: blob:",
 		"font-src 'self' data:",
-		`connect-src 'self' https: wss:${development ? " http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*" : ""}`,
+		`connect-src 'self' https: wss: blob:${development ? " http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*" : ""}`,
 		"media-src 'self' blob: https:",
 		["frame-src", ...EMBED_SOURCES, ...frameSrc].join(" "),
 		"worker-src 'self' blob:",

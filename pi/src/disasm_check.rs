@@ -34,7 +34,10 @@ fn generic(text: &str) -> bool {
 
 fn later_architecture(ours: &str, theirs: &str, op: &Op) -> bool {
     let name = mnemonic(theirs);
-    if matches!(name.as_str(), "dcps1" | "dcps2" | "dcps3" | "mrrs" | "msrr" | "smstart" | "smstop") {
+    if matches!(
+        name.as_str(),
+        "dcps1" | "dcps2" | "dcps3" | "mrrs" | "msrr" | "smstart" | "smstop"
+    ) {
         return true;
     }
     if (name == "mrs" || name == "msr") && generic(ours) {

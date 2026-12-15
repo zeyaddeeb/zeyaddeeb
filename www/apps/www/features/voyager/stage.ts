@@ -22,7 +22,6 @@ import {
 	Scene,
 	SRGBColorSpace,
 	type Texture,
-	TextureLoader,
 	TorusGeometry,
 	Vector2,
 	Vector3,
@@ -34,6 +33,7 @@ import {
 	GLTFLoader,
 } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { warmUp } from "@/lib/three/warm-up";
 import type { PartId } from "./model";
 import { buildProcedural, type Piece, SCIENCE } from "./stage-geometry";
 import {
@@ -131,6 +131,17 @@ const AO_DENOISE = {
 	rings: 2,
 	samples: 16,
 };
+const REST: View = {
+	yaw: 0,
+	pitch: 0,
+	scale: 1,
+	cx: 0,
+	cy: 0,
+	explode: 0,
+	focus: null,
+	off: new Set(),
+	heat: 0,
+};
 const LIP_INSET = 0.004;
 const LIP_TUBE = 0.02;
 const LIP_DROP = 0.004;
@@ -197,12 +208,6 @@ async function parse(data: ArrayBuffer): Promise<GLTF | null> {
 	const loader = new GLTFLoader();
 
 	loader.setMeshoptDecoder(MeshoptDecoder);
-
-	loader.register((parser) => {
-		parser.textureLoader = new TextureLoader(parser.options.manager);
-
-		return { name: "vg_image_textures" };
-	});
 
 	try {
 		return await loader.parseAsync(data, "");
@@ -934,6 +939,7 @@ export async function createStage(
 		alpha: true,
 	});
 
+	renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
 	renderer.setClearColor(0x000000, 0);
 	renderer.outputColorSpace = SRGBColorSpace;
 	renderer.toneMapping = NeutralToneMapping;
@@ -955,7 +961,7 @@ export async function createStage(
 	early();
 
 	const scene = new Scene();
-	const env = createStudio(renderer);
+	const env = await createStudio(renderer);
 
 	await pause();
 	early(() => env.dispose());
@@ -1487,7 +1493,11 @@ export async function createStage(
 
 		for (const m of owned) m.dispose();
 
-		for (const t of assembly.textures) t.dispose();
+		for (const t of assembly.textures) {
+			t.dispose();
+
+			if (t.image instanceof ImageBitmap) t.image.close();
+		}
 
 		lib.dispose();
 		sun.shadow.dispose();
@@ -1508,29 +1518,6 @@ export async function createStage(
 		throw new DOMException("Stage aborted", "AbortError");
 	};
 
-	await renderer.compileAsync(scene, camera).catch(() => {});
-	halt();
-
-	if (gtao) {
-		const warm = new Scene();
-		const plane = new PlaneGeometry(2, 2);
-
-		warm.add(
-			new Mesh(plane, gtao.normalMaterial),
-			new Mesh(plane, gtao.gtaoMaterial),
-			new Mesh(plane, gtao.pdMaterial),
-		);
-
-		renderer.setRenderTarget(gtao.gtaoRenderTarget);
-
-		const ready = renderer.compileAsync(warm, camera, scene);
-
-		renderer.setRenderTarget(null);
-		await ready.catch(() => {});
-		plane.dispose();
-		halt();
-	}
-
 	const maps = new Set<Texture>(assembly.textures);
 
 	for (const t of lib.textures) maps.add(t);
@@ -1538,13 +1525,11 @@ export async function createStage(
 	for (const m of owned) textures(m, maps);
 
 	await Promise.all(
-		[...maps].map((t) => {
-			const image = t.image as HTMLImageElement | null;
-
-			return image && typeof image.decode === "function"
-				? image.decode().catch(() => {})
-				: null;
-		}),
+		[...maps].map((t) =>
+			t.image instanceof HTMLImageElement
+				? t.image.decode().catch(() => {})
+				: null,
+		),
 	);
 
 	halt();
@@ -1554,6 +1539,34 @@ export async function createStage(
 		await new Promise((r) => setTimeout(r, 0));
 		halt();
 	}
+
+	const plane = new PlaneGeometry(2, 2);
+	const screen = new PlaneGeometry(2, 2).deleteAttribute("normal");
+	const target = gtao?.gtaoRenderTarget;
+
+	await warmUp({
+		renderer,
+		scene,
+		camera,
+		passes:
+			gtao && target
+				? [
+						{
+							scene: new Mesh(screen, gtao.normalMaterial),
+							lit: scene,
+							target,
+						},
+						{ scene: new Mesh(screen, gtao.gtaoMaterial), target },
+						{ scene: new Mesh(screen, gtao.pdMaterial), target },
+					]
+				: [],
+		render: () => draw(REST),
+		signal,
+	}).catch(() => {});
+	plane.dispose();
+	screen.dispose();
+	halt();
+	posed[0] = Number.NaN;
 
 	return { source, draw, project, anchor, resize, dispose };
 }

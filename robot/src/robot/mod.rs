@@ -10,6 +10,8 @@ mod reset;
 mod resources;
 mod setup;
 mod state;
+#[cfg(feature = "native")]
+pub mod student;
 mod torque;
 
 #[cfg(all(test, feature = "native"))]

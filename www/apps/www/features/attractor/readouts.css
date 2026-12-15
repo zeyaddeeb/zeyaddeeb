@@ -38,13 +38,17 @@
 }
 
 .at-tally__bar {
-	display: flex;
+	position: relative;
+	overflow: hidden;
 	height: 10px;
 	background: var(--charcoal-3);
 }
 
 .at-tally__bar [data-part] {
-	transition: width var(--dur-2) var(--ease-out);
+	position: absolute;
+	inset: 0;
+	transform-origin: left;
+	transition: transform var(--dur-2) var(--ease-out);
 }
 
 .at-tally__bar [data-part="settled-clockwise"] {

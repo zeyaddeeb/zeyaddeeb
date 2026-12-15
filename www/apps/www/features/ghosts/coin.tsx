@@ -14,8 +14,14 @@ function Meter({ name, rank, words, quiet }: MeterProps) {
 		<div className="gh-meter" data-quiet={quiet || undefined}>
 			<span className="gh-meter__name">{name}</span>
 			<span className="gh-meter__track" aria-hidden="true">
-				<span className="gh-meter__fill" style={{ width: `${rank}%` }} />
-				<span className="gh-meter__mark" style={{ left: `${rank}%` }} />
+				<span
+					className="gh-meter__fill"
+					style={{ transform: `scaleX(${rank / 100})` }}
+				/>
+				<span
+					className="gh-meter__mark"
+					style={{ transform: `translateX(${rank}%)` }}
+				/>
 			</span>
 			<span className="gh-meter__rank">{rank}</span>
 			<span className="gh-meter__words">{words}</span>

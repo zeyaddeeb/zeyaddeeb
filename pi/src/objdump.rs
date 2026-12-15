@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn tool(name: &str) -> Result<PathBuf> {
-    let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output()?;
+    let sysroot = Command::new("rustc")
+        .args(["--print", "sysroot"])
+        .output()?;
     let sysroot = String::from_utf8(sysroot.stdout)?.trim().to_string();
     let host = Command::new("rustc").args(["-vV"]).output()?;
     let host = String::from_utf8(host.stdout)?
@@ -16,7 +18,10 @@ pub fn tool(name: &str) -> Result<PathBuf> {
         .join("bin")
         .join(name);
     if !path.exists() {
-        bail!("{} not found; run `rustup component add llvm-tools`", path.display());
+        bail!(
+            "{} not found; run `rustup component add llvm-tools`",
+            path.display()
+        );
     }
     Ok(path)
 }
@@ -74,7 +79,11 @@ pub fn disassemble(words: &[u32], dir: &Path) -> Result<Vec<String>> {
         lines.push(normalize(line));
     }
     if lines.len() != words.len() {
-        bail!("objdump printed {} lines for {} words", lines.len(), words.len());
+        bail!(
+            "objdump printed {} lines for {} words",
+            lines.len(),
+            words.len()
+        );
     }
     Ok(lines)
 }

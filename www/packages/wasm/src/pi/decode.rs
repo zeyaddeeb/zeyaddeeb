@@ -526,10 +526,7 @@ fn data_immediate(word: u32) -> Op {
         }
         0b111 => {
             let lsb = field(word, 10, 6) as u8;
-            if field(word, 29, 2) != 0
-                || bit(word, 22) != sf
-                || bit(word, 21)
-                || (!sf && lsb >= 32)
+            if field(word, 29, 2) != 0 || bit(word, 22) != sf || bit(word, 21) || (!sf && lsb >= 32)
             {
                 return Op::Undefined;
             }
@@ -675,13 +672,7 @@ fn system(word: u32) -> Op {
             load,
         },
         (_, 2) | (_, 3) => {
-            let reg = SysReg::new(
-                op0 as u16,
-                op1 as u16,
-                crn as u16,
-                crm as u16,
-                op2 as u16,
-            );
+            let reg = SysReg::new(op0 as u16, op1 as u16, crn as u16, crm as u16, op2 as u16);
             if load {
                 Op::Mrs { reg, rt }
             } else {

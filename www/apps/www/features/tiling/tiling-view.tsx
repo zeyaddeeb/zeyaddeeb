@@ -2,7 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { fitCanvas } from "@/lib/canvas";
-import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
+import {
+	useInView,
+	useReducedMotion,
+} from "@/lib/hooks/use-animation-activity";
 import { useCanvasWheel } from "@/lib/hooks/use-canvas-interaction";
 import { clamp } from "@/lib/math";
 import { drawTiling, glide, useTiling, type Variant } from "./engine";
@@ -33,9 +36,10 @@ export function TilingView({
 	className = "",
 }: TilingViewProps) {
 	const reduced = useReducedMotion();
-	const animate = running && !reduced;
-	const handlesRef = useTiling(variant, maxTiles, minSize, onBuilt);
 	const wrapRef = useRef<HTMLDivElement>(null);
+	const inView = useInView(wrapRef);
+	const animate = running && inView && !reduced;
+	const handlesRef = useTiling(variant, maxTiles, minSize, onBuilt);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const zoomRef = useRef({ cur: 1, target: 1 });
 	const clockRef = useRef({ theta: phaseSeed * 1.31, phase: phaseSeed * 2.17 });
@@ -84,7 +88,7 @@ export function TilingView({
 	useEffect(() => {
 		let raf = 0;
 		let last = performance.now();
-		let frame = 0;
+		let frame = phaseSeed;
 
 		const loop = (now: number) => {
 			raf = requestAnimationFrame(loop);

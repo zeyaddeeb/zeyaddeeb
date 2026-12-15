@@ -23,7 +23,8 @@ impl Rng {
 
     pub fn value(&mut self) -> u64 {
         match self.below(8) {
-            0 => [0, 1, u64::MAX, 0x7fff_ffff_ffff_ffff, 0x8000_0000_0000_0000][self.below(5) as usize],
+            0 => [0, 1, u64::MAX, 0x7fff_ffff_ffff_ffff, 0x8000_0000_0000_0000]
+                [self.below(5) as usize],
             1 => [0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x1_0000_0000][self.below(4) as usize],
             2 => self.below(256),
             3 => (self.below(256) as i64 - 128) as u64,

@@ -226,7 +226,6 @@
 	overflow: hidden;
 	background: var(--f-ground);
 	border: 2px solid var(--paper);
-	transition: aspect-ratio var(--dur-3) var(--ease);
 }
 
 .film-camera {

@@ -3,9 +3,13 @@
   "private": true,
   "sideEffects": false,
   "scripts": {
-    "build": "bun run build:browser && bun run build:node",
-    "build:browser": "wasm-pack build --target web --out-dir ./build/browser",
-    "build:node": "wasm-pack build --target nodejs --out-dir ./build/node"
+    "build": "bun run build:lab && bun run build:crdt",
+    "build:lab": "bun run build:lab:browser && bun run build:lab:node",
+    "build:lab:browser": "wasm-pack build --target web --out-dir ./build/browser --no-default-features --features lab",
+    "build:lab:node": "wasm-pack build --target nodejs --out-dir ./build/node --no-default-features --features lab",
+    "build:crdt": "bun run build:crdt:browser && bun run build:crdt:node",
+    "build:crdt:browser": "wasm-pack build --target web --out-dir ./build/crdt/browser --out-name crdt --no-default-features --features crdt",
+    "build:crdt:node": "wasm-pack build --target nodejs --out-dir ./build/crdt/node --out-name crdt --no-default-features --features crdt"
   },
   "dependencies": {
     "wasm-pack": "0.15.1"
@@ -20,6 +24,12 @@
       "browser": "./build/browser/zeyaddeeb_wasm.js",
       "node": "./build/node/zeyaddeeb_wasm.js",
       "binary": "./build/node/zeyaddeeb_wasm_bg.wasm"
+    },
+    "./crdt": {
+      "types": "./build/crdt/browser/crdt.d.ts",
+      "browser": "./build/crdt/browser/crdt.js",
+      "node": "./build/crdt/node/crdt.js",
+      "binary": "./build/crdt/node/crdt_bg.wasm"
     }
   }
 }

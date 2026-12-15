@@ -125,7 +125,13 @@ pub fn disassemble(op: &Op, word: u32, pc: u64) -> String {
             let dest = if s { zr(rd, sf) } else { sp(rd, sf) };
             format!("{name} {dest}, {}, {value}{shift}", sp(rn, sf))
         }
-        Op::LogicImm { sf, op, rd, rn, imm } => {
+        Op::LogicImm {
+            sf,
+            op,
+            rd,
+            rn,
+            imm,
+        } => {
             let size = if sf { 64 } else { 32 };
             if op == Logic::Orr && rn == 31 && !any_mov_alias(imm, size) {
                 return format!("mov {}, {}", sp(rd, sf), hex(signed(imm, size)));
@@ -188,7 +194,13 @@ pub fn disassemble(op: &Op, word: u32, pc: u64) -> String {
             immr,
             imms,
         } => bitfield(sf, op, rd, rn, immr as i32, imms as i32),
-        Op::Extr { sf, rd, rn, rm, lsb } => {
+        Op::Extr {
+            sf,
+            rd,
+            rn,
+            rm,
+            lsb,
+        } => {
             if rn == rm {
                 format!("ror {}, {}, {}", zr(rd, sf), zr(rn, sf), hex(lsb as i64))
             } else {
@@ -411,7 +423,12 @@ pub fn disassemble(op: &Op, word: u32, pc: u64) -> String {
                 (true, false) => "sub",
                 (true, true) => "subs",
             };
-            format!("{name} {}, {}, {}{tail}", zr(rd, sf), zr(rn, sf), zr(rm, sf))
+            format!(
+                "{name} {}, {}, {}{tail}",
+                zr(rd, sf),
+                zr(rn, sf),
+                zr(rm, sf)
+            )
         }
         Op::AddExtended {
             sf,
@@ -502,7 +519,12 @@ pub fn disassemble(op: &Op, word: u32, pc: u64) -> String {
                 (Logic::Ands, false) => "ands",
                 (Logic::Ands, true) => "bics",
             };
-            format!("{name} {}, {}, {}{tail}", zr(rd, sf), zr(rn, sf), zr(rm, sf))
+            format!(
+                "{name} {}, {}, {}{tail}",
+                zr(rd, sf),
+                zr(rn, sf),
+                zr(rm, sf)
+            )
         }
         Op::CondCompare {
             sf,
@@ -862,10 +884,22 @@ fn atomic(op: Atomic, size: u8, acquire: bool, release: bool, rs: u8, rt: u8, rn
         let order = if release { "l" } else { "" };
         return format!("st{stem}{order}{suffix} {}, {base}", zr(rs, sf));
     }
-    format!("ld{stem}{order}{suffix} {}, {}, {base}", zr(rs, sf), zr(rt, sf))
+    format!(
+        "ld{stem}{order}{suffix} {}, {}, {base}",
+        zr(rs, sf),
+        zr(rt, sf)
+    )
 }
 
-fn compare_swap(size: u8, pair: bool, acquire: bool, release: bool, rs: u8, rt: u8, rn: u8) -> String {
+fn compare_swap(
+    size: u8,
+    pair: bool,
+    acquire: bool,
+    release: bool,
+    rs: u8,
+    rt: u8,
+    rn: u8,
+) -> String {
     let order = ordering(acquire, release);
     let base = format!("[{}]", sp(rn, true));
     let sf = size == 3;
@@ -928,7 +962,11 @@ fn three_source(sf: bool, op: ThreeSource, rd: u8, rn: u8, rm: u8, ra: u8) -> St
     );
     let source = if long { false } else { sf };
     if matches!(op, ThreeSource::Smulh | ThreeSource::Umulh) {
-        let name = if op == ThreeSource::Smulh { "smulh" } else { "umulh" };
+        let name = if op == ThreeSource::Smulh {
+            "smulh"
+        } else {
+            "umulh"
+        };
         return format!("{name} {}, {}, {}", zr(rd, sf), zr(rn, sf), zr(rm, sf));
     }
     if ra == 31 {

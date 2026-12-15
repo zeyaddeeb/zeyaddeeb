@@ -4,8 +4,8 @@ use super::bits::{
 };
 use super::clock::{counter_at, cycles};
 use super::decode::{
-    decode, Address, Atomic, Barrier, Bitfield, Exclusive, Hint, Index, Jump, Logic, Mem, OneSource, Op,
-    PStateField, Select, SysReg, ThreeSource, Trap, TwoSource, Wide,
+    decode, Address, Atomic, Barrier, Bitfield, Exclusive, Hint, Index, Jump, Logic, Mem,
+    OneSource, Op, PStateField, Select, SysReg, ThreeSource, Trap, TwoSource, Wide,
 };
 use super::sysregs as sr;
 use std::collections::BTreeMap;
@@ -18,8 +18,16 @@ pub enum Fault {
 
 pub trait Bus {
     fn fetch(&mut self, core: u8, time: u64, addr: u64, cached: bool) -> Result<(u32, u64), Fault>;
-    fn read(&mut self, core: u8, time: u64, pc: u64, addr: u64, size: u8)
-        -> Result<(u64, u64), Fault>;
+
+    fn read(
+        &mut self,
+        core: u8,
+        time: u64,
+        pc: u64,
+        addr: u64,
+        size: u8,
+    ) -> Result<(u64, u64), Fault>;
+
     fn write(
         &mut self,
         core: u8,
@@ -29,7 +37,9 @@ pub trait Bus {
         size: u8,
         value: u64,
     ) -> Result<u64, Fault>;
+
     fn secure_call(&mut self, core: u8, time: u64, args: &mut [u64; 31]) -> bool;
+
     fn invalidate_instructions(&mut self, core: u8, time: u64);
 }
 
@@ -312,7 +322,11 @@ impl Core {
 
     fn fetch_execute<B: Bus>(&mut self, bus: &mut B, pc: u64) -> (u32, Op, Result<Outcome, Exc>) {
         if self.illegal {
-            return (0, Op::Undefined, Err(self.exception(class::ILLEGAL_STATE, 0, None)));
+            return (
+                0,
+                Op::Undefined,
+                Err(self.exception(class::ILLEGAL_STATE, 0, None)),
+            );
         }
         if pc & 3 != 0 {
             return (
@@ -382,9 +396,27 @@ impl Core {
             0x400
         };
         let (spsr_reg, elr_reg, esr_reg, far_reg, vbar_reg) = match target {
-            1 => (sr::SPSR_EL1, sr::ELR_EL1, sr::ESR_EL1, sr::FAR_EL1, sr::VBAR_EL1),
-            2 => (sr::SPSR_EL2, sr::ELR_EL2, sr::ESR_EL2, sr::FAR_EL2, sr::VBAR_EL2),
-            _ => (sr::SPSR_EL3, sr::ELR_EL3, sr::ESR_EL3, sr::FAR_EL3, sr::VBAR_EL3),
+            1 => (
+                sr::SPSR_EL1,
+                sr::ELR_EL1,
+                sr::ESR_EL1,
+                sr::FAR_EL1,
+                sr::VBAR_EL1,
+            ),
+            2 => (
+                sr::SPSR_EL2,
+                sr::ELR_EL2,
+                sr::ESR_EL2,
+                sr::FAR_EL2,
+                sr::VBAR_EL2,
+            ),
+            _ => (
+                sr::SPSR_EL3,
+                sr::ELR_EL3,
+                sr::ESR_EL3,
+                sr::FAR_EL3,
+                sr::VBAR_EL3,
+            ),
         };
         self.set_sysreg(spsr_reg, spsr);
         self.set_sysreg(elr_reg, exc.return_pc);
@@ -419,7 +451,10 @@ impl Core {
         let elr = self.sysreg(elr_reg);
         let mode = spsr & 0x1f;
         let target = ((mode >> 2) & 3) as u8;
-        let legal = mode & 0x10 == 0 && mode & 2 == 0 && target <= self.el && !(target == 0 && mode & 1 == 1);
+        let legal = mode & 0x10 == 0
+            && mode & 2 == 0
+            && target <= self.el
+            && !(target == 0 && mode & 1 == 1);
         self.monitor = None;
         self.nzcv = ((spsr >> 28) & 0xf) as u8;
         self.daif = ((spsr >> 6) & 0xf) as u8;
@@ -524,7 +559,13 @@ impl Core {
                 }
                 Outcome::Retired
             }
-            Op::LogicImm { sf, op, rd, rn, imm } => {
+            Op::LogicImm {
+                sf,
+                op,
+                rd,
+                rn,
+                imm,
+            } => {
                 let a = truncate(self.reg(rn), sf);
                 let result = logic(op, a, imm);
                 if op == Logic::Ands {
@@ -586,7 +627,13 @@ impl Core {
                 self.set(rd, result, sf);
                 Outcome::Retired
             }
-            Op::Extr { sf, rd, rn, rm, lsb } => {
+            Op::Extr {
+                sf,
+                rd,
+                rn,
+                rm,
+                lsb,
+            } => {
                 let size = width(sf);
                 let hi = truncate(self.reg(rn), sf);
                 let lo = truncate(self.reg(rm), sf);
@@ -1009,9 +1056,7 @@ impl Core {
                     ),
                     ThreeSource::Umaddl => a.wrapping_add((n & 0xffff_ffff) * (m & 0xffff_ffff)),
                     ThreeSource::Umsubl => a.wrapping_sub((n & 0xffff_ffff) * (m & 0xffff_ffff)),
-                    ThreeSource::Smulh => {
-                        (((n as i64 as i128) * (m as i64 as i128)) >> 64) as u64
-                    }
+                    ThreeSource::Smulh => (((n as i64 as i128) * (m as i64 as i128)) >> 64) as u64,
                     ThreeSource::Umulh => (((n as u128) * (m as u128)) >> 64) as u64,
                 };
                 self.set(rd, result, sf);
@@ -1427,9 +1472,11 @@ impl Core {
                 (self.sysreg(sr::CNTHP_CVAL_EL2).wrapping_sub(self.counter())) & 0xffff_ffff
             }
             sr::CNTP_CTL_EL0 => self.timer_ctl(sr::CNTP_CTL_EL0, sr::CNTP_CVAL_EL0, 0),
-            sr::CNTV_CTL_EL0 => {
-                self.timer_ctl(sr::CNTV_CTL_EL0, sr::CNTV_CVAL_EL0, self.sysreg(sr::CNTVOFF_EL2))
-            }
+            sr::CNTV_CTL_EL0 => self.timer_ctl(
+                sr::CNTV_CTL_EL0,
+                sr::CNTV_CVAL_EL0,
+                self.sysreg(sr::CNTVOFF_EL2),
+            ),
             sr::CNTHP_CTL_EL2 => self.timer_ctl(sr::CNTHP_CTL_EL2, sr::CNTHP_CVAL_EL2, 0),
             other if STORED.contains(&other) || self.regs.contains_key(&other) => {
                 self.sysreg(other)
@@ -1466,7 +1513,9 @@ impl Core {
             sr::SP_EL1 if self.el > 1 => self.sp_el[1] = value,
             sr::SP_EL2 if self.el > 2 => self.sp_el[2] = value,
             sr::CNTP_TVAL_EL0 => {
-                let target = self.counter().wrapping_add(sign_extend(value & 0xffff_ffff, 32) as u64);
+                let target = self
+                    .counter()
+                    .wrapping_add(sign_extend(value & 0xffff_ffff, 32) as u64);
                 self.set_sysreg(sr::CNTP_CVAL_EL0, target);
             }
             sr::CNTV_TVAL_EL0 => {
@@ -1475,7 +1524,9 @@ impl Core {
                 self.set_sysreg(sr::CNTV_CVAL_EL0, target);
             }
             sr::CNTHP_TVAL_EL2 => {
-                let target = self.counter().wrapping_add(sign_extend(value & 0xffff_ffff, 32) as u64);
+                let target = self
+                    .counter()
+                    .wrapping_add(sign_extend(value & 0xffff_ffff, 32) as u64);
                 self.set_sysreg(sr::CNTHP_CVAL_EL2, target);
             }
             sr::CNTP_CTL_EL0 | sr::CNTV_CTL_EL0 | sr::CNTHP_CTL_EL2 => {

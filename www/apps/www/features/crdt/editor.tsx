@@ -3,7 +3,7 @@
 import { LifeArrow } from "@zeyaddeeb/ui";
 import { useRef, useState } from "react";
 import { type SyncStatus, useCrdt } from "@/lib/hooks/use-crdt";
-import { useWasm } from "@/lib/hooks/use-wasm";
+import { useCrdtWasm } from "@/lib/hooks/use-wasm";
 
 function Status({
 	status,
@@ -121,7 +121,7 @@ function OpLog({
 }
 
 export default function CrdtEditor({ docId }: { docId: string }) {
-	const { loading, error } = useWasm();
+	const { loading, error } = useCrdtWasm();
 
 	const {
 		text,

@@ -7,6 +7,7 @@ pub struct Adam {
     lr: f64,
     pub step: usize,
 }
+
 impl Adam {
     pub fn from_varmap(map: &VarMap, lr: f64) -> Result<Self> {
         Self::new(
@@ -19,6 +20,7 @@ impl Adam {
             lr,
         )
     }
+
     pub fn new(vars: Vec<(String, Var)>, lr: f64) -> Result<Self> {
         Ok(Self {
             vars: vars
@@ -33,6 +35,7 @@ impl Adam {
             step: 0,
         })
     }
+
     pub fn backward_step(&mut self, loss: &Tensor) -> Result<()> {
         let grads = loss.backward()?;
 
@@ -54,12 +57,14 @@ impl Adam {
 
         Ok(())
     }
+
     pub fn save(&self, prefix: &str, tensors: &mut HashMap<String, Tensor>) {
         for (name, _, m, v) in &self.vars {
             tensors.insert(format!("{prefix}.{name}.m"), m.clone());
             tensors.insert(format!("{prefix}.{name}.v"), v.clone());
         }
     }
+
     pub fn restore(
         &mut self,
         prefix: &str,
@@ -93,6 +98,7 @@ impl Adam {
 mod tests {
     use super::*;
     use candle_core::Device;
+
     #[test]
     fn restored_adam_matches_uninterrupted_updates() {
         let x = Var::new(&[2.0_f32], &Device::Cpu).unwrap();

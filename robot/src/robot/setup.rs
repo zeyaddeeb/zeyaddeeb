@@ -39,94 +39,16 @@ fn wasm_ws_url() -> String {
     }
 }
 
+#[derive(Component)]
+pub(super) struct BasketAssembly;
+
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     #[cfg(feature = "native")] shared_trainer: Option<Res<SharedTrainer>>,
 ) {
-    commands.spawn((
-        DirectionalLight {
-            illuminance: 15000.0,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.8, 0.4, 0.0)),
-    ));
-
-    commands.spawn(AmbientLight {
-        color: Color::WHITE,
-        brightness: 800.0,
-        affects_lightmapped_meshes: true,
-    });
-
-    let court_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.76, 0.60, 0.42),
-        perceptual_roughness: 0.8,
-        ..default()
-    });
-
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(20.0, 14.0))),
-        MeshMaterial3d(court_mat),
-        RigidBody::Static,
-        Collider::cuboid(20.0, 0.002, 14.0),
-        CollisionMargin(0.0),
-        CollisionLayers::new(GameLayer::Ground, [GameLayer::Robot, GameLayer::Ball]),
-        Friction::new(0.9).with_combine_rule(CoefficientCombine::Max),
-        Restitution::new(0.1).with_combine_rule(CoefficientCombine::Min),
-    ));
-
-    let robot_entities = spawn_robot(&mut commands, &mut meshes, &mut materials);
-
-    let poses = get_initial_poses();
-    let torso_pos = poses.torso.position;
-    let ball = spawn_ball(&mut commands, &mut meshes, &mut materials, &robot_entities);
-
-    commands.insert_resource(robot_entities);
-
-    let hoop_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.9, 0.3, 0.1),
-        metallic: 0.8,
-        ..default()
-    });
-
-    commands.spawn((
-        Hoop,
-        Mesh3d(meshes.add(Torus::new(
-            super::episode::RIM_INNER_RADIUS,
-            super::episode::RIM_INNER_RADIUS + 0.03,
-        ))),
-        MeshMaterial3d(hoop_mat),
-        Transform::from_translation(HOOP_POS),
-    ));
-
-    let backboard_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.9, 0.9, 0.92),
-        ..default()
-    });
-
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(0.05, 1.0, 1.2))),
-        MeshMaterial3d(backboard_mat),
-        Transform::from_xyz(HOOP_POS.x + 0.25, HOOP_POS.y + 0.3, HOOP_POS.z),
-        RigidBody::Static,
-        Collider::cuboid(0.12, 1.0, 1.2),
-        CollisionMargin(0.0),
-    ));
-
-    let pole_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.4, 0.4, 0.45),
-        metallic: 0.9,
-        ..default()
-    });
-
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(0.05, HOOP_POS.y + 0.8))),
-        MeshMaterial3d(pole_mat),
-        Transform::from_xyz(HOOP_POS.x + 0.3, (HOOP_POS.y + 0.8) / 2.0, HOOP_POS.z),
-    ));
-
+    let (ball, torso_pos) = spawn_court(&mut commands, &mut meshes, &mut materials);
     #[cfg(feature = "native")]
     {
         let (sac_trainer, headless) = match shared_trainer {
@@ -272,4 +194,97 @@ pub(super) fn spawn_ball(
     });
 
     ball
+}
+
+pub(super) fn spawn_court(
+    commands: &mut Commands,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    materials: &mut ResMut<Assets<StandardMaterial>>,
+) -> (Entity, Vec3) {
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 15000.0,
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.8, 0.4, 0.0)),
+    ));
+
+    commands.spawn(AmbientLight {
+        color: Color::WHITE,
+        brightness: 800.0,
+        affects_lightmapped_meshes: true,
+    });
+
+    let court_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.76, 0.60, 0.42),
+        perceptual_roughness: 0.8,
+        ..default()
+    });
+
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(20.0, 14.0))),
+        MeshMaterial3d(court_mat),
+        RigidBody::Static,
+        Collider::cuboid(20.0, 0.002, 14.0),
+        CollisionMargin(0.0),
+        CollisionLayers::new(GameLayer::Ground, [GameLayer::Robot, GameLayer::Ball]),
+        Friction::new(0.9).with_combine_rule(CoefficientCombine::Max),
+        Restitution::new(0.1).with_combine_rule(CoefficientCombine::Min),
+    ));
+
+    let robot_entities = spawn_robot(commands, meshes, materials);
+
+    let poses = get_initial_poses();
+    let torso_pos = poses.torso.position;
+    let ball = spawn_ball(commands, meshes, materials, &robot_entities);
+
+    commands.insert_resource(robot_entities);
+
+    let hoop_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.9, 0.3, 0.1),
+        metallic: 0.8,
+        ..default()
+    });
+
+    commands.spawn((
+        Hoop,
+        BasketAssembly,
+        Mesh3d(meshes.add(Torus::new(
+            super::episode::RIM_INNER_RADIUS,
+            super::episode::RIM_INNER_RADIUS + 0.03,
+        ))),
+        MeshMaterial3d(hoop_mat),
+        Transform::from_translation(HOOP_POS),
+    ));
+
+    let backboard_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.9, 0.9, 0.92),
+        ..default()
+    });
+
+    commands.spawn((
+        Mesh3d(meshes.add(Cuboid::new(0.05, 1.0, 1.2))),
+        MeshMaterial3d(backboard_mat),
+        BasketAssembly,
+        Transform::from_xyz(HOOP_POS.x + 0.25, HOOP_POS.y + 0.3, HOOP_POS.z),
+        RigidBody::Static,
+        Collider::cuboid(0.12, 1.0, 1.2),
+        CollisionMargin(0.0),
+    ));
+
+    let pole_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.4, 0.4, 0.45),
+        metallic: 0.9,
+        ..default()
+    });
+
+    commands.spawn((
+        Mesh3d(meshes.add(Cylinder::new(0.05, HOOP_POS.y + 0.8))),
+        MeshMaterial3d(pole_mat),
+        BasketAssembly,
+        Transform::from_xyz(HOOP_POS.x + 0.3, (HOOP_POS.y + 0.8) / 2.0, HOOP_POS.z),
+    ));
+
+    (ball, torso_pos)
 }

@@ -127,4 +127,6 @@ export function duration(seconds: number) {
 	};
 }
 
-export const grouped = (n: number) => Math.round(n).toLocaleString("en-US");
+const numberFormat = new Intl.NumberFormat("en-US");
+
+export const grouped = (n: number) => numberFormat.format(Math.round(n));

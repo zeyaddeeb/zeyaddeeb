@@ -4,10 +4,13 @@ import { LifeArrow } from "@zeyaddeeb/ui";
 import {
 	type CSSProperties,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
+import { ReservedText } from "@/components/reserved-text";
+import { after, glide, type Tops, topsOf } from "@/lib/glide";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { clamp } from "@/lib/math";
@@ -41,9 +44,18 @@ const ratios = [
 	{ value: 1.85, label: "1.85", note: "Flat" },
 	{ value: 2.39, label: "2.39", note: "Scope" },
 ];
+const RESIZE = {
+	duration: 480,
+	easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
+} as const;
 const pad = (n: number) => String(n).padStart(2, "0");
 const clock = (s: number) =>
 	`${pad(Math.floor(s / 60))}:${pad(Math.floor(s % 60))}`;
+
+const TITLES = Object.values(setups).map((s) => s.lesson.title);
+const NOTES = Object.values(setups).map((s) => s.lesson.note);
+const spoken = ({ shot }: Cue) =>
+	(shot.setup !== "CARD" && shot.dialogue) || shot.action;
 
 function pickVoice() {
 	const voices = window.speechSynthesis.getVoices();
@@ -83,6 +95,8 @@ export function Film() {
 
 	const [canSpeak, setCanSpeak] = useState(false);
 	const film = useRef<SVGSVGElement>(null);
+	const screen = useRef<HTMLDivElement>(null);
+	const framed = useRef<{ tops: Tops; height: number } | null>(null);
 	const board = useRef<HTMLOListElement>(null);
 	const cameraRect = useRef<SVGRectElement>(null);
 	const stopAt = useRef<number | null>(null);
@@ -100,6 +114,37 @@ export function Film() {
 	const drawingBox = drawingDetail
 		? drawingFrame(cue.shot)
 		: `${SHEET.x} ${SHEET.y} ${SHEET.w} ${SHEET.h}`;
+
+	const reframe = (next: number) => {
+		const el = screen.current;
+
+		if (el && !reduced)
+			framed.current = { tops: topsOf(after(el)), height: el.offsetHeight };
+
+		setRatio(next);
+	};
+
+	useLayoutEffect(() => {
+		const el = screen.current;
+		const before = framed.current;
+
+		framed.current = null;
+
+		if (!el || !before || shownRatio <= 0) return;
+
+		const hidden = el.offsetHeight - before.height;
+
+		glide(before.tops, RESIZE);
+
+		if (hidden > 0)
+			el.animate(
+				[
+					{ clipPath: `inset(0 0 ${hidden}px)` },
+					{ clipPath: "inset(0 0 0px)" },
+				],
+				RESIZE,
+			);
+	}, [shownRatio]);
 
 	function syncCamera() {
 		const box = film.current?.viewBox.animVal;
@@ -357,6 +402,7 @@ export function Film() {
 	}
 
 	const first = setups[cues[0].shot.setup].frames[0];
+	const lines = [...new Set(cues.map(spoken))];
 	const subtitle =
 		cue.shot.setup !== "CARD" && cue.shot.dialogue ? cue.shot : null;
 
@@ -374,7 +420,7 @@ export function Film() {
 							SH. {pad(cue.index + 1)} / {pad(cues.length)}
 						</span>
 					</p>
-					<div className="film-screen">
+					<div className="film-screen" ref={screen}>
 						<svg
 							key={`${take}-${reduced}`}
 							ref={film}
@@ -431,7 +477,7 @@ export function Film() {
 								{subtitle?.character ||
 									(cue.shot.setup === "CARD" ? "INTERTITLE" : "ACTION")}
 							</b>
-							{subtitle?.dialogue || cue.shot.action}
+							<ReservedText text={spoken(cue)} samples={lines} />
 						</p>
 					</div>
 					<div className="film-transport">
@@ -526,8 +572,12 @@ export function Film() {
 							</span>
 							<span className="film-lesson-setup">{setup.label}</span>
 						</div>
-						<h2>{setup.lesson.title}</h2>
-						<p>{setup.lesson.note}</p>
+						<h2>
+							<ReservedText text={setup.lesson.title} samples={TITLES} />
+						</h2>
+						<p>
+							<ReservedText text={setup.lesson.note} samples={NOTES} />
+						</p>
 						<span className="eyebrow film-lesson-lens">
 							{setup.lesson.lens}
 						</span>
@@ -572,7 +622,7 @@ export function Film() {
 										type="button"
 										key={item.value}
 										aria-pressed={shownRatio === item.value}
-										onClick={() => setRatio(item.value)}
+										onClick={() => reframe(item.value)}
 										title={item.note}
 									>
 										{item.label}

@@ -13,7 +13,8 @@ import {
 } from "@/features/catalog/catalog";
 import { HOME_VARIANT } from "@/features/tiling/engine";
 import { useShouldRun } from "@/lib/hooks/use-animation-activity";
-import { useWasm } from "@/lib/hooks/use-wasm";
+import { preloadWasm, useWasm } from "@/lib/hooks/use-wasm";
+import { whenIdle } from "@/lib/when-idle";
 import "./rows.css";
 
 const LifeView = dynamic(
@@ -166,6 +167,8 @@ function Row({
 export function ExperimentsIndex({ items }: { items: Experiment[] }) {
 	const [active, setActive] = useState<string | null>(null);
 	const listRef = useRef<HTMLOListElement>(null);
+
+	useEffect(() => whenIdle(preloadWasm), []);
 
 	useEffect(() => {
 		if (window.matchMedia("(hover: hover)").matches) return;

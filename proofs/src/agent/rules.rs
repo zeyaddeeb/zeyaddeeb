@@ -381,7 +381,11 @@ mod tests {
         let (added, change) = apply(
             Layer::Playbook,
             &lines,
-            &json!({"change": "add", "text": "Plan with the instrument you will use.", "because": "Plans named no tool."}),
+            &json!({
+                "change": "add",
+                "text": "Plan with the instrument you will use.",
+                "because": "Plans named no tool."
+            }),
             &[],
         )
         .unwrap();
@@ -403,7 +407,12 @@ mod tests {
         let (rewritten, _) = apply(
             Layer::Playbook,
             &lines,
-            &json!({"change": "rewrite", "rule": 1, "text": "Pass claim whenever a conjecture is open.", "because": "Sharper."}),
+            &json!({
+                "change": "rewrite",
+                "rule": 1,
+                "text": "Pass claim whenever a conjecture is open.",
+                "because": "Sharper."
+            }),
             &[],
         )
         .unwrap();
@@ -435,7 +444,11 @@ mod tests {
                 .contains("because")
         );
 
-        assert!(refused(json!({"change": "swap", "because": "x"})).contains("add, drop or rewrite"));
+        assert!(refused(json!({
+            "change": "swap",
+            "because": "x"
+        }))
+        .contains("add, drop or rewrite"));
 
         let full: Vec<String> = (0..6)
             .map(|i| format!("Rule number {i} says something."))
@@ -463,7 +476,11 @@ mod tests {
             "{error}"
         );
 
-        let other = json!({"change": "add", "text": "Use reduce with one obligation.", "because": "Try it."});
+        let other = json!({
+            "change": "add",
+            "text": "Use reduce with one obligation.",
+            "because": "Try it."
+        });
 
         assert!(apply(Layer::Playbook, &[], &other, &[]).is_ok());
     }

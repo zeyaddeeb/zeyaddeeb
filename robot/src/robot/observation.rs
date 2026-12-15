@@ -141,6 +141,7 @@ pub fn release_reward(ball_pos: Vec3, ball_vel: Vec3) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn observation_exposes_stage_and_release_timing() {
         let state = RobotState::default();
@@ -168,6 +169,7 @@ mod tests {
         assert_eq!(&b[46..49], &[0.0, 0.0, 1.0]);
         assert!(b[49] > a[49]);
     }
+
     #[test]
     fn even_latest_basket_outpays_best_possible_miss_after_sac_scaling() {
         let gamma = crate::rl::GAMMA as f32;

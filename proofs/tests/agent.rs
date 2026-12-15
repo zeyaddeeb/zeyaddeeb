@@ -227,19 +227,32 @@ fn script(lean: bool) -> VecDeque<Vec<Part>> {
             Part::Think("Gram blocks first; a short block would be news."),
             Part::Call(
                 "plan",
-                json!({"move": "backwards", "objective": "Locate every zero up to t = 100", "prediction": "None missing", "instrument": "line"}),
+                json!({
+                    "move": "backwards",
+                    "objective": "Locate every zero up to t = 100",
+                    "prediction": "None missing",
+                    "instrument": "line"
+                }),
             ),
         ],
         vec![
             Part::Say("Recording the claim before I look."),
             Part::Call(
                 "conjecture",
-                json!({"title": "Nothing missing below 100", "statement": "Every Gram block below t = 100 holds its Rosser count."}),
+                json!({
+                    "title": "Nothing missing below 100",
+                    "statement": "Every Gram block below t = 100 holds its Rosser count."
+                }),
             ),
         ],
         vec![Part::Call(
             "line",
-            json!({"from": 10, "to": 100, "claim": "e1-1", "expect": {"field": "bad_gram", "op": "=", "value": 0}}),
+            json!({
+                "from": 10,
+                "to": 100,
+                "claim": "e1-1",
+                "expect": {"field": "bad_gram", "op": "=", "value": 0}
+            }),
         )],
         vec![Part::Call(
             "line",
@@ -275,9 +288,16 @@ fn script(lean: bool) -> VecDeque<Vec<Part>> {
         )],
         vec![Part::Call(
             "insight",
-            json!({"title": "Rosser holds early", "body": "No short blocks yet.", "basis": ["e1-1"]}),
+            json!({
+                "title": "Rosser holds early",
+                "body": "No short blocks yet.",
+                "basis": ["e1-1"]
+            }),
         )],
-        vec![Part::Call("letter", json!({"text": "Climb, and watch the closest pairs."}))],
+        vec![Part::Call(
+            "letter",
+            json!({"text": "Climb, and watch the closest pairs."}),
+        )],
     ]);
 
     turns
@@ -464,7 +484,12 @@ async fn proof_search_repairs_using_lean_errors_and_keeps_nested_blocks() {
         turns: VecDeque::from([
             vec![Part::Call(
                 "plan",
-                json!({"move": "backwards", "objective": "Prove reflection", "prediction": "The side conditions suffice", "instrument": "formalize"}),
+                json!({
+                    "move": "backwards",
+                    "objective": "Prove reflection",
+                    "prediction": "The side conditions suffice",
+                    "instrument": "formalize"
+                }),
             )],
             vec![Part::Call(
                 "formalize",
@@ -472,11 +497,19 @@ async fn proof_search_repairs_using_lean_errors_and_keeps_nested_blocks() {
             )],
             vec![Part::Call(
                 "proof_plan",
-                json!({"strategy": "Try a lemma", "candidates": ["exact missing_name"], "helpers": []}),
+                json!({
+                    "strategy": "Try a lemma",
+                    "candidates": ["exact missing_name"],
+                    "helpers": []
+                }),
             )],
             vec![Part::Call(
                 "proof_plan",
-                json!({"strategy": "Repair the missing premise", "candidates": [block], "helpers": []}),
+                json!({
+                    "strategy": "Repair the missing premise",
+                    "candidates": [block],
+                    "helpers": []
+                }),
             )],
             vec![Part::Call(
                 "conclude",
@@ -532,10 +565,24 @@ async fn proof_search_repairs_using_lean_errors_and_keeps_nested_blocks() {
     );
 
     shared.lock().unwrap().turns.extend([
-        vec![Part::Call("plan", json!({"move": "backwards", "objective": "Test a nearby target", "prediction": "Past proofs are guidance only", "instrument": "formalize"}))],
-        vec![Part::Call("formalize", json!({"statement": "theorem not_implied (s : ℂ) (h0 : 0 < s.re) (h1 : s.re < 1) (hs : riemannZeta s = 0) : riemannZeta (1 - s) = 1"}))],
-        vec![Part::Call("proof_plan", json!({"strategy": "The checked example does not prove this conclusion", "candidates": [], "helpers": []}))],
-        vec![Part::Call("conclude", json!({"summary": "Example recalled, new target not proved", "next": "Keep the verified conclusion"}))],
+        vec![Part::Call("plan", json!({
+            "move": "backwards",
+            "objective": "Test a nearby target",
+            "prediction": "Past proofs are guidance only",
+            "instrument": "formalize"
+        }))],
+        vec![Part::Call("formalize", json!({
+            "statement": "theorem not_implied (s : ℂ) (h0 : 0 < s.re) (h1 : s.re < 1) (hs : riemannZeta s = 0) : riemannZeta (1 - s) = 1"
+        }))],
+        vec![Part::Call("proof_plan", json!({
+            "strategy": "The checked example does not prove this conclusion",
+            "candidates": [],
+            "helpers": []
+        }))],
+        vec![Part::Call("conclude", json!({
+            "summary": "Example recalled, new target not proved",
+            "next": "Keep the verified conclusion"
+        }))],
     ]);
 
     tokio::time::timeout(Duration::from_secs(120), agent.shift())
@@ -585,7 +632,12 @@ async fn proof_helpers_are_checked_reused_and_replayed_in_order() {
         turns: VecDeque::from([
             vec![Part::Call(
                 "plan",
-                json!({"move": "backwards", "objective": "Prove reflection via a bridge", "prediction": "The bridge suffices", "instrument": "formalize"}),
+                json!({
+                    "move": "backwards",
+                    "objective": "Prove reflection via a bridge",
+                    "prediction": "The bridge suffices",
+                    "instrument": "formalize"
+                }),
             )],
             vec![Part::Call(
                 "formalize",
@@ -660,7 +712,12 @@ async fn proof_helpers_do_not_prove_a_false_parent() {
         turns: VecDeque::from([
             vec![Part::Call(
                 "plan",
-                json!({"move": "backwards", "objective": "Check the impossible target", "prediction": "It must fail", "instrument": "formalize"}),
+                json!({
+                    "move": "backwards",
+                    "objective": "Check the impossible target",
+                    "prediction": "It must fail",
+                    "instrument": "formalize"
+                }),
             )],
             vec![Part::Call(
                 "formalize",
@@ -668,7 +725,11 @@ async fn proof_helpers_do_not_prove_a_false_parent() {
             )],
             vec![Part::Call(
                 "proof_plan",
-                json!({"strategy": "Try a supporting lemma", "candidates": ["exact helper_only_true"], "helpers": [{"statement": "lemma helper_only_true : True", "proof": "trivial"}]}),
+                json!({
+                    "strategy": "Try a supporting lemma",
+                    "candidates": ["exact helper_only_true"],
+                    "helpers": [{"statement": "lemma helper_only_true : True", "proof": "trivial"}]
+                }),
             )],
             vec![Part::Call(
                 "proof_plan",
@@ -950,7 +1011,11 @@ async fn an_episode_a_hard_kill_cut_off_is_closed_on_the_next_shift() {
             calls: vec![Call {
                 id: "c".into(),
                 tool: "plan".into(),
-                args: json!({"move": "backwards", "objective": "Search near t = 7005", "prediction": "No zeros"}),
+                args: json!({
+                    "move": "backwards",
+                    "objective": "Search near t = 7005",
+                    "prediction": "No zeros"
+                }),
                 ok: true,
                 summary: "Planned. Go.".into(),
                 verdict: None,
@@ -1148,7 +1213,12 @@ fn quiet_episode() -> [Vec<Part>; 2] {
     [
         vec![Part::Call(
             "plan",
-            json!({"move": "backwards", "objective": "Look", "prediction": "Nothing new", "instrument": "recall"}),
+            json!({
+                "move": "backwards",
+                "objective": "Look",
+                "prediction": "Nothing new",
+                "instrument": "recall"
+            }),
         )],
         vec![Part::Call(
             "conclude",
@@ -1170,7 +1240,11 @@ async fn a_rule_change_runs_blind_in_paired_episodes() {
         Part::Think("Plans wander; the tree says where to go."),
         Part::Call(
             "revise",
-            json!({"change": "add", "text": rule, "because": "Episodes drifted away from the tree."}),
+            json!({
+                "change": "add",
+                "text": rule,
+                "because": "Episodes drifted away from the tree."
+            }),
         ),
     ]);
 
@@ -1290,7 +1364,12 @@ async fn a_reduction_and_its_obligations_prove_the_mirror_by_composition() {
         turns: VecDeque::from([
             vec![Part::Call(
                 "plan",
-                json!({"move": "decompose", "objective": "Split the mirror into its side conditions", "prediction": "Two small lemmas suffice", "instrument": "reduce"}),
+                json!({
+                    "move": "decompose",
+                    "objective": "Split the mirror into its side conditions",
+                    "prediction": "Two small lemmas suffice",
+                    "instrument": "reduce"
+                }),
             )],
             vec![Part::Call(
                 "reduce",

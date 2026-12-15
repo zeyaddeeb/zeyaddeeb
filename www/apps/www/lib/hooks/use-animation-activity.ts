@@ -7,7 +7,7 @@ export function useReducedMotion() {
 	return useMediaQuery("(prefers-reduced-motion: reduce)");
 }
 
-function useInView<T extends Element>(
+export function useInView<T extends Element>(
 	ref: RefObject<T | null>,
 	rootMargin = "120px",
 ) {

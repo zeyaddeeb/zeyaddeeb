@@ -398,7 +398,7 @@ export function Line({
 									<span className="ds-bar" aria-hidden="true">
 										<i
 											style={{
-												height: `${Math.max(2, token.probability * 100)}%`,
+												transform: `scaleY(${Math.max(0.02, token.probability)})`,
 											}}
 										/>
 									</span>

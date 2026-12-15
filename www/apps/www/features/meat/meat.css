@@ -160,13 +160,15 @@
 	content: "";
 	position: absolute;
 	inset: 0 0 auto;
-	height: 6px;
+	height: 12px;
 	background: var(--tone);
-	transition: height var(--dur-2) var(--ease-out);
+	transform: scaleY(0.5);
+	transform-origin: top;
+	transition: transform var(--dur-2) var(--ease-out);
 }
 
 .mc .mc-card:hover::before {
-	height: 12px;
+	transform: none;
 }
 
 .mc-card__n {

@@ -439,7 +439,7 @@ export function DeepSeekLab() {
 									aria-valuenow={operation.stepsDone}
 									aria-valuetext={`${operation.stepsDone} of ${operation.stepsTotal} updates${eta ? `, ${eta}` : ""}`}
 								>
-									<i style={{ width: `${operation.progress * 100}%` }} />
+									<i style={{ transform: `scaleX(${operation.progress})` }} />
 								</div>
 								<p className="ds-progress-text" aria-hidden="true">
 									<span>

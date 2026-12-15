@@ -64,12 +64,13 @@ const MOMENT = `${new Date(LIGHT_DAY)
 	timeZone: "UTC",
 })}${NB}UTC`;
 
-const weekday = (ms: number) =>
-	new Date(ms).toLocaleString("en-US", {
-		weekday: "short",
-		hour: "numeric",
-		minute: "2-digit",
-	});
+const weekdayFormat = new Intl.DateTimeFormat("en-US", {
+	weekday: "short",
+	hour: "numeric",
+	minute: "2-digit",
+});
+
+const weekday = (ms: number) => weekdayFormat.format(ms);
 
 const marks = [
 	{ id: "moon", label: "Moon", s: 1.28 },

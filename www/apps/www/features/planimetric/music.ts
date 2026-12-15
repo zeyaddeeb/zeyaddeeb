@@ -1,3 +1,5 @@
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 export async function renderMusic() {
 	const sampleRate = 22050;
 	const offline = new OfflineAudioContext(1, sampleRate * 8, sampleRate);
@@ -21,7 +23,9 @@ export async function renderMusic() {
 		[329.63, 7.5],
 	];
 
-	notes.forEach(([note, at], n) => {
+	for (const [n, [note, at]] of notes.entries()) {
+		await pause();
+
 		const buffer = offline.createBuffer(1, sampleRate * 1.5, sampleRate);
 		const samples = buffer.getChannelData(0);
 		const delay = Math.round(sampleRate / note);
@@ -43,7 +47,7 @@ export async function renderMusic() {
 		source.buffer = buffer;
 		source.connect(offline.destination);
 		source.start(at);
-	});
+	}
 
 	return offline.startRendering();
 }

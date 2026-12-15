@@ -67,20 +67,6 @@ declare module "@zeyaddeeb/wasm" {
 		seed_random(probability: number, seed: number): void;
 	}
 
-	export class RgaDocument {
-		constructor(siteId: number);
-		free(): void;
-		insert(position: number, value: string): string;
-		delete(position: number): string | undefined;
-		apply_remote(opJson: string): void;
-		apply_batch(opsJson: string): void;
-		export_ops(): string;
-		inspect(): string;
-		is_empty(): boolean;
-		len(): number;
-		text(): string;
-	}
-
 	export enum Pulse {
 		Coast = 0,
 		Plus = 1,
@@ -308,5 +294,23 @@ declare module "@zeyaddeeb/wasm" {
 		below(input: string): string;
 		at(row: string): string;
 		window(row: string, count: number, column: string, columns: number): string;
+	}
+}
+
+declare module "@zeyaddeeb/wasm/crdt" {
+	export default function init(): Promise<unknown>;
+
+	export class RgaDocument {
+		constructor(siteId: number);
+		free(): void;
+		insert(position: number, value: string): string;
+		delete(position: number): string | undefined;
+		apply_remote(opJson: string): void;
+		apply_batch(opsJson: string): void;
+		export_ops(): string;
+		inspect(): string;
+		is_empty(): boolean;
+		len(): number;
+		text(): string;
 	}
 }

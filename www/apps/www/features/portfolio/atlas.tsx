@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { MotionConfig, motion } from "framer-motion";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CanvasTouchToggle } from "@/components/canvas-touch-toggle";
@@ -251,35 +251,37 @@ export function WebsiteAtlas() {
 				onPointerLeave={onPointerEnd}
 				style={{ touchAction }}
 			>
-				<motion.div
-					className="absolute left-1/2 top-1/2"
-					initial={false}
-					animate={{
-						x: `calc(-50% + ${offset.x}px)`,
-						y: `calc(-50% + ${offset.y}px)`,
-						scale: zoom,
-					}}
-					style={{
-						width: `${boardSize.width}px`,
-						height: `${boardSize.height}px`,
-						transformOrigin: "center center",
-					}}
-					transition={{
-						type: "spring",
-						damping: 28,
-						stiffness: 260,
-						mass: 0.32,
-					}}
-				>
-					{websites.map((site, index) => (
-						<PortfolioCard
-							key={site.title}
-							site={site}
-							layout={cardLayouts[index]}
-							index={index}
-						/>
-					))}
-				</motion.div>
+				<MotionConfig reducedMotion="user">
+					<motion.div
+						className="absolute left-1/2 top-1/2"
+						initial={false}
+						animate={{
+							x: `calc(-50% + ${offset.x}px)`,
+							y: `calc(-50% + ${offset.y}px)`,
+							scale: zoom,
+						}}
+						style={{
+							width: `${boardSize.width}px`,
+							height: `${boardSize.height}px`,
+							transformOrigin: "center center",
+						}}
+						transition={{
+							type: "spring",
+							damping: 28,
+							stiffness: 260,
+							mass: 0.32,
+						}}
+					>
+						{websites.map((site, index) => (
+							<PortfolioCard
+								key={site.title}
+								site={site}
+								layout={cardLayouts[index]}
+								index={index}
+							/>
+						))}
+					</motion.div>
+				</MotionConfig>
 			</div>
 		</div>
 	);

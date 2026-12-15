@@ -1,12 +1,18 @@
 use monkeys::brute;
-use monkeys::walk::walk;
 use monkeys::decide::Limits;
 use monkeys::line::{digits, distinct, length, Line};
 use monkeys::rank::{Cores, Index};
+use monkeys::walk::walk;
 
 fn main() {
-    let max: usize = std::env::args().nth(1).map(|s| s.parse().unwrap()).unwrap_or(24);
-    let samples: usize = std::env::args().nth(2).map(|s| s.parse().unwrap()).unwrap_or(40);
+    let max: usize = std::env::args()
+        .nth(1)
+        .map(|s| s.parse().unwrap())
+        .unwrap_or(24);
+    let samples: usize = std::env::args()
+        .nth(2)
+        .map(|s| s.parse().unwrap())
+        .unwrap_or(40);
     let limits = Limits::default();
     let catalog = brute::lines_up_to(max);
     let mut seed = 0x9e3779b97f4a7c15u64;
@@ -20,7 +26,10 @@ fn main() {
     while picks.len() < samples {
         let mut lines: Vec<Line> = Vec::new();
         if next() % 2 == 0 {
-            let first: Vec<&Line> = catalog.iter().filter(|l| l.state == 1 && l.read == 0 && l.width() <= 11).collect();
+            let first: Vec<&Line> = catalog
+                .iter()
+                .filter(|l| l.state == 1 && l.read == 0 && l.width() <= 11)
+                .collect();
             lines.push(*first[(next() % first.len() as u64) as usize]);
         }
         loop {
@@ -47,7 +56,14 @@ fn main() {
         if !ok {
             bad += 1;
         }
-        println!("{} {} fast={} brute={} {}", total, digits(lines), fast, slow, if ok { "ok" } else { "MISMATCH" });
+        println!(
+            "{} {} fast={} brute={} {}",
+            total,
+            digits(lines),
+            fast,
+            slow,
+            if ok { "ok" } else { "MISMATCH" }
+        );
     }
     println!("{bad} mismatches of {}", picks.len());
 }

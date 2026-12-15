@@ -57,7 +57,8 @@ export function Molecule({
 		live: new Float32Array(0),
 		paired: new Float32Array(0),
 	});
-	const look = useRef({ focus, spin: 0, grab: null as number | null });
+	const look = useRef({ focus, spin: 0 });
+	const bound = useRef(guide);
 
 	useEffect(() => {
 		const bases = new Uint8Array(seq.length);
@@ -117,7 +118,8 @@ export function Molecule({
 
 	useEffect(() => {
 		look.current.focus = focus;
-	}, [focus]);
+		bound.current = guide;
+	}, [focus, guide]);
 
 	useEffect(() => {
 		const node = canvas.current;
@@ -134,7 +136,7 @@ export function Molecule({
 		}
 
 		const scene = helix;
-		let alive = true;
+		const closing = new AbortController();
 		let raf = 0;
 
 		const watch = new ResizeObserver(([entry]) => {
@@ -145,11 +147,10 @@ export function Molecule({
 		scene.resize(box.clientWidth, box.clientHeight);
 
 		const tick = () => {
-			if (!alive) return;
-
 			const rate = reduced ? 1 : 0.12;
 			const now = state.current;
 			const want = target.current;
+			const guide = bound.current;
 
 			now.flat = ease(now.flat, want.flat, rate);
 			now.rna = ease(now.rna, want.rna, rate);
@@ -180,15 +181,20 @@ export function Molecule({
 			raf = requestAnimationFrame(tick);
 		};
 
-		tick();
+		scene
+			.warm(closing.signal)
+			.catch(() => {})
+			.then(() => {
+				if (!closing.signal.aborted) tick();
+			});
 
 		return () => {
-			alive = false;
+			closing.abort();
 			cancelAnimationFrame(raf);
 			watch.disconnect();
 			scene.dispose();
 		};
-	}, [guide, reduced, seq]);
+	}, [reduced, seq]);
 
 	return (
 		<div className="cr-molecule" ref={holder}>

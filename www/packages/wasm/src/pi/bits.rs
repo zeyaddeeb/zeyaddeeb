@@ -93,7 +93,10 @@ pub fn add_with_carry(x: u64, y: u64, carry: bool, sf: bool) -> (u64, u8) {
         let (partial, c1) = x.overflowing_add(y);
         let (result, c2) = partial.overflowing_add(carry as u64);
         let overflow = ((x ^ result) & (y ^ result)) >> 63 == 1;
-        (result, flags(result >> 63 == 1, result == 0, c1 || c2, overflow))
+        (
+            result,
+            flags(result >> 63 == 1, result == 0, c1 || c2, overflow),
+        )
     } else {
         let x = x & 0xffff_ffff;
         let y = y & 0xffff_ffff;

@@ -61,7 +61,11 @@ pub fn load(path: &Path) -> Result<Guest> {
             segments.push((segment.address(), bytes));
         }
     }
-    let base = segments.iter().map(|s| s.0).min().context("no loadable segment")?;
+    let base = segments
+        .iter()
+        .map(|s| s.0)
+        .min()
+        .context("no loadable segment")?;
     let end = segments
         .iter()
         .map(|(a, d)| a + d.len() as u64)
@@ -76,7 +80,12 @@ pub fn load(path: &Path) -> Result<Guest> {
     let text = (text.address(), text.address() + text.size());
     let mut symbols: Vec<Symbol> = file
         .symbols()
-        .filter(|s| matches!(s.kind(), SymbolKind::Text | SymbolKind::Label | SymbolKind::Unknown))
+        .filter(|s| {
+            matches!(
+                s.kind(),
+                SymbolKind::Text | SymbolKind::Label | SymbolKind::Unknown
+            )
+        })
         .filter(|s| s.address() >= text.0 && s.address() < text.1)
         .filter_map(|s| {
             let name = s.name().ok()?;
@@ -95,9 +104,7 @@ pub fn load(path: &Path) -> Result<Guest> {
     let mut frames = Vec::new();
     for pc in (text.0..text.1).step_by(4) {
         let mut stack = Vec::new();
-        let mut iter = loader
-            .find_frames(pc)
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut iter = loader.find_frames(pc).map_err(|e| anyhow::anyhow!("{e}"))?;
         while let Some(frame) = iter.next()? {
             let function = frame
                 .function
@@ -107,7 +114,12 @@ pub fn load(path: &Path) -> Result<Guest> {
             let (file, line) = frame
                 .location
                 .as_ref()
-                .map(|l| (l.file.map(relative).unwrap_or_default(), l.line.unwrap_or(0)))
+                .map(|l| {
+                    (
+                        l.file.map(relative).unwrap_or_default(),
+                        l.line.unwrap_or(0),
+                    )
+                })
                 .unwrap_or_default();
             stack.push(Frame {
                 function,

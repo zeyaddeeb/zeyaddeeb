@@ -39,22 +39,25 @@ export function Recorder({
 	onOpen: () => void;
 	onClose: () => void;
 }) {
+	const root = useRef<HTMLDivElement>(null);
 	const host = useRef<HTMLDivElement>(null);
 	const viewer = useRef<WebViewer | null>(null);
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [wanted, setWanted] = useState(false);
 
 	useEffect(() => {
-		if (wanted || quietNetwork()) return;
+		const el = root.current;
 
-		const idle = typeof window.requestIdleCallback === "function";
-		const wake = () => setWanted(true);
-		const id = idle ? window.requestIdleCallback(wake, { timeout: 2500 }) : 0;
-		const timer = idle ? 0 : window.setTimeout(wake, 1200);
+		if (!el || wanted || quietNetwork()) return;
+
+		const want = () => setWanted(true);
+
+		el.addEventListener("pointerenter", want, { once: true });
+		el.addEventListener("focusin", want, { once: true });
 
 		return () => {
-			if (id) window.cancelIdleCallback(id);
-			window.clearTimeout(timer);
+			el.removeEventListener("pointerenter", want);
+			el.removeEventListener("focusin", want);
 		};
 	}, [wanted]);
 
@@ -176,7 +179,7 @@ export function Recorder({
 	}, [open, onClose]);
 
 	return (
-		<div className="hc-rec" data-open={open} data-phase={phase}>
+		<div className="hc-rec" data-open={open} data-phase={phase} ref={root}>
 			<div className="hc-rec__frame">
 				{open ? (
 					<div className="hc-rec__bar">

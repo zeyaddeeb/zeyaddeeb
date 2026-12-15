@@ -266,9 +266,13 @@
 .cc-training-fill {
 	fill: var(--yellow);
 	transition:
-		y var(--dur-2) var(--ease),
-		height var(--dur-2) var(--ease),
+		transform var(--dur-2) var(--ease),
 		clip-path var(--dur-2) var(--ease);
+}
+
+.cc-site-fill {
+	transform-box: fill-box;
+	transform-origin: bottom;
 }
 
 .cc-city-fill {
@@ -499,19 +503,24 @@
 
 .cc-bar-floor {
 	position: absolute;
-	top: -4px;
-	bottom: -4px;
+	inset: -4px 0;
+	transition: transform var(--dur-3) var(--ease);
+}
+
+.cc-bar-floor::before {
+	content: "";
+	position: absolute;
+	inset: 0 auto 0 -1px;
 	width: 2px;
 	background: var(--line);
-	translate: -1px 0;
-	transition: left var(--dur-3) var(--ease);
 }
 
 .cc-bar-track span {
 	display: block;
 	height: 100%;
 	background: var(--line);
-	transition: width var(--dur-3) var(--ease);
+	transform-origin: left;
+	transition: transform var(--dur-3) var(--ease);
 }
 
 .cc-bar[data-hidden] .cc-bar-track {

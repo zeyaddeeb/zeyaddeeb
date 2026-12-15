@@ -1,41 +1,18 @@
 "use client";
 
-import type { Crowd } from "@zeyaddeeb/wasm";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
-import { useWasm } from "@/lib/hooks/use-wasm";
 import { Actions, Examples, Ledger } from "./ledger";
 import { Bet, Counts, Key, Readout } from "./legend";
-import {
-	BUDGET,
-	caption,
-	count,
-	EXAMPLES,
-	MAX_TERMS,
-	type Tally,
-	type Tile,
-	type Vote,
-	votes,
-} from "./model";
-import { type Slot, Square } from "./square";
+import { BUDGET, caption, count, EXAMPLES, MAX_TERMS } from "./model";
+import type { Edit, Picked, Slot } from "./protocol";
+import { Square } from "./square";
+import { useCrowd } from "./use-crowd";
 import "./programs.css";
 import "./phone.css";
 
 const FEED_MS = 520;
-
-function read(crowd: Crowd, terms: number[]): Tally {
-	return {
-		terms,
-		votes: votes(crowd.bet()),
-		fitting: crowd.guess_count(),
-		silent: crowd.silent_count(),
-		considered: crowd.considered(),
-		silentMass: crowd.silent(),
-		answeredMass: crowd.answered(),
-		unexplored: crowd.unexplored(),
-	};
-}
 
 function hintFor(terms: number[], phone: boolean) {
 	const act = phone ? "Tap" : "Point at";
@@ -46,31 +23,15 @@ function hintFor(terms: number[], phone: boolean) {
 }
 
 export function ProgramsLab() {
-	const { wasm, error } = useWasm();
+	const root = useRef<HTMLDivElement>(null);
 	const reduced = useReducedMotion();
 	const phone = useMediaQuery("(max-width: 640px)");
-	const [crowd, setCrowd] = useState<Crowd | null>(null);
-	const [terms, setTerms] = useState<number[]>([]);
-	const [guesses, setGuesses] = useState<(Vote | null)[]>([]);
-	const [version, setVersion] = useState(0);
-	const [focus, setFocus] = useState<Tile | null>(null);
+	const [focus, setFocus] = useState<Picked | null>(null);
+	const { state, edit, fit, pick, leave } = useCrowd(root, setFocus);
 	const [draft, setDraft] = useState("");
 	const [playing, setPlaying] = useState<string | null>(null);
 	const [big, setBig] = useState<Slot>(1);
 	const timers = useRef<number[]>([]);
-
-	useEffect(() => {
-		if (!wasm) return;
-
-		const made = new wasm.Crowd(BUDGET);
-
-		setCrowd(made);
-
-		return () => {
-			setCrowd(null);
-			made.free();
-		};
-	}, [wasm]);
 
 	const stop = useCallback(() => {
 		for (const id of timers.current) window.clearTimeout(id);
@@ -80,87 +41,54 @@ export function ProgramsLab() {
 
 	useEffect(() => stop, [stop]);
 
-	const changed = useCallback(() => {
-		setVersion((v) => v + 1);
-		setFocus(null);
-	}, []);
-
-	const push = useCallback(
-		(value: number) => {
-			if (!crowd || crowd.len() >= MAX_TERMS) return;
-
-			const before = votes(crowd.bet())[0] ?? null;
-
-			if (!crowd.push(value)) return;
-
-			setTerms((t) => [...t, value]);
-			setGuesses((g) => [...g, before]);
-			changed();
-		},
-		[crowd, changed],
-	);
-
-	const reset = () => {
-		crowd?.clear();
-		setTerms([]);
-		setGuesses([]);
-		setDraft("");
-		changed();
-	};
-
 	const pop = () => {
-		if (!crowd || crowd.len() === 0) return;
-
 		stop();
-		crowd.pop();
-		setTerms((t) => t.slice(0, -1));
-		setGuesses((g) => g.slice(0, -1));
-		changed();
+		edit({ op: "pop" });
 	};
 
 	const clear = () => {
 		stop();
-		reset();
+		setDraft("");
+		edit({ op: "clear" });
 	};
 
 	const commit = () => {
 		if (draft === "" || draft === "-") return;
 
 		stop();
-		push(Number(draft));
+		edit({ op: "push", value: Number(draft) });
 		setDraft("");
 	};
 
 	const feed = (id: string) => {
 		const example = EXAMPLES.find((e) => e.id === id);
 
-		if (!crowd || !example) return;
+		if (!example) return;
 
-		stop();
-		reset();
+		clear();
+
+		const pushes = example.terms.map((value): Edit => ({ op: "push", value }));
 
 		if (reduced) {
-			for (const v of example.terms) push(v);
+			edit(...pushes);
 			return;
 		}
 
 		setPlaying(id);
-		timers.current = example.terms.map((v, i) =>
+		timers.current = pushes.map((push, i) =>
 			window.setTimeout(
 				() => {
-					push(v);
-					if (i === example.terms.length - 1) setPlaying(null);
+					edit(push);
+					if (i === pushes.length - 1) setPlaying(null);
 				},
 				(i + 1) * FEED_MS,
 			),
 		);
 	};
 
-	const tally = useMemo(
-		() => (crowd && version >= 0 ? read(crowd, terms) : null),
-		[crowd, version, terms],
-	);
-	const hasData = terms.length > 0;
+	const tally = state.round?.tally ?? null;
+	const terms = tally?.terms ?? [];
+	const guesses = state.round?.guesses ?? [];
 	const squares: { slot: Slot; title: string; note: string }[] = [
 		{
 			slot: 0,
@@ -175,7 +103,7 @@ export function ProgramsLab() {
 	];
 
 	return (
-		<div className="ep" data-big={big}>
+		<div className="ep" data-big={big} ref={root}>
 			<p className="ep-caption">
 				{tally
 					? caption(tally)
@@ -225,14 +153,12 @@ export function ProgramsLab() {
 
 								e.stopPropagation();
 								setBig(slot);
-								setFocus(null);
+								leave();
 							}}
 						>
 							<Square
-								crowd={crowd}
 								slot={slot}
-								version={version}
-								hasData={hasData}
+								picture={state.pictures[slot]}
 								focus={focus}
 								reduced={reduced}
 								name={
@@ -240,7 +166,9 @@ export function ProgramsLab() {
 										? "Every program as a tile sized by its vote, colored by the next number it predicts."
 										: "The programs that fit your numbers, resized to share the whole square."
 								}
-								onPick={setFocus}
+								onFit={fit}
+								onPick={pick}
+								onLeave={leave}
 							/>
 							<span className="ep-panel__tag" aria-hidden="true">
 								{title}
@@ -250,7 +178,7 @@ export function ProgramsLab() {
 				))}
 
 				<div className="ep-foot ep-foot--map">
-					<Readout focus={focus} hint={hintFor(terms, phone)} />
+					<Readout focus={focus?.tile ?? null} hint={hintFor(terms, phone)} />
 					<Key />
 				</div>
 
@@ -260,7 +188,7 @@ export function ProgramsLab() {
 				</div>
 			</div>
 
-			{error ? (
+			{state.failed ? (
 				<p className="ep-error">
 					This needs WebAssembly, which this browser did not load.
 				</p>

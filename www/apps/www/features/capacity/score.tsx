@@ -14,8 +14,8 @@ export interface Meter {
 	cap: number;
 }
 
-function share(value: number, max: number): string {
-	return `${max > 0 ? Math.min(100, (value / max) * 100) : 0}%`;
+function share(value: number, max: number): number {
+	return max > 0 ? Math.min(1, value / max) : 0;
 }
 
 export function Score({
@@ -47,13 +47,15 @@ export function Score({
 						<dd className="cc-bar-track">
 							<span
 								style={{
-									width: row.total === null ? "100%" : share(row.total, max),
+									transform: `scaleX(${row.total === null ? 1 : share(row.total, max)})`,
 								}}
 							/>
 							{row.floor ? (
 								<i
 									className="cc-bar-floor"
-									style={{ left: share(row.floor, max) }}
+									style={{
+										transform: `translateX(${share(row.floor, max) * 100}%)`,
+									}}
 								/>
 							) : null}
 						</dd>
@@ -71,7 +73,11 @@ export function Score({
 					>
 						<dt>CO₂</dt>
 						<dd className="cc-bar-track">
-							<span style={{ width: share(carbon.used, carbon.cap) }} />
+							<span
+								style={{
+									transform: `scaleX(${share(carbon.used, carbon.cap)})`,
+								}}
+							/>
 						</dd>
 						<dd className="cc-bar-value">
 							{carbon.used.toFixed(1)} / {carbon.cap} t

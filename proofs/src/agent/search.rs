@@ -55,6 +55,7 @@ impl Budget {
     fn remaining(&self) -> Duration {
         DEADLINE.saturating_sub(self.began.elapsed())
     }
+
     fn active(&self, agent: &Agent) -> bool {
         !self.remaining().is_zero()
             && self.expanded < agent.config.search_budget
@@ -638,7 +639,10 @@ async fn search_inner(
                     frontier.pop();
                 }
             } else {
-                failed.push(json!({"script": tactic, "error": "No new goals; this block makes no distinct progress."}));
+                failed.push(json!({
+                    "script": tactic,
+                    "error": "No new goals; this block makes no distinct progress."
+                }));
             }
         }
 

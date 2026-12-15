@@ -27,6 +27,7 @@ pub struct Scratch(pub [u8; SCRATCH]);
 
 extern "C" {
     fn pthread_jit_write_protect_np(enabled: libc::c_int);
+
     fn sys_icache_invalidate(start: *mut c_void, len: libc::size_t);
 }
 

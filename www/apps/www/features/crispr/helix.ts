@@ -13,6 +13,7 @@ import {
 	ShaderMaterial,
 	WebGLRenderer,
 } from "three";
+import { warmUp } from "@/lib/three/warm-up";
 import {
 	NODE_VERTEX,
 	STUB_VERTEX,
@@ -161,6 +162,7 @@ function lanes(attr: Attributes, count: number, step: number) {
 }
 
 export interface Helix {
+	warm(signal: AbortSignal): Promise<void>;
 	draw(frame: Frame): void;
 	resize(width: number, height: number): void;
 	layout(): Layout;
@@ -178,6 +180,7 @@ export function createHelix(
 		antialias: true,
 	});
 
+	renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
 	const scene = new Scene();
@@ -268,6 +271,7 @@ export function createHelix(
 	}
 
 	return {
+		warm: (signal) => warmUp({ renderer, scene, camera, signal }),
 		draw(next) {
 			const { bases, live, paired } = next;
 			const rnaLane = length * 2;

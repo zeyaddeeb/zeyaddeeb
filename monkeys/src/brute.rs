@@ -20,6 +20,7 @@ pub fn totals(lmax: usize, limits: &Limits) -> Vec<Totals> {
                 })
                 .collect();
             let mut stack = vec![*first];
+
             fn rec(
                 all: &[Line],
                 room: usize,
@@ -48,6 +49,7 @@ pub fn totals(lmax: usize, limits: &Limits) -> Vec<Totals> {
                     }
                 }
             }
+
             rec(&all, lmax - first.width(), &mut stack, &mut rows, limits);
             rows
         })
@@ -83,6 +85,7 @@ pub fn rank(target: &[Line], limits: &Limits) -> (u64, bool) {
     let total: usize = target.iter().map(Line::width).sum();
     let goal = crate::line::digits(target);
     let all = lines_up_to(total);
+
     fn rec(
         all: &[Line],
         room: usize,
@@ -108,13 +111,21 @@ pub fn rank(target: &[Line], limits: &Limits) -> (u64, bool) {
             }
         }
     }
+
     let below = all
         .par_iter()
         .filter(|first| first.width() <= total)
         .map(|first| {
             let mut below = 0u64;
             let mut stack = vec![*first];
-            rec(&all, total - first.width(), &mut stack, &goal, limits, &mut below);
+            rec(
+                &all,
+                total - first.width(),
+                &mut stack,
+                &goal,
+                limits,
+                &mut below,
+            );
             below
         })
         .sum();

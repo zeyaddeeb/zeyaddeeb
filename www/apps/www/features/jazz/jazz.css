@@ -963,17 +963,19 @@
 	top: 4px;
 	bottom: 4px;
 	left: -10px;
-	width: 0;
+	width: 4px;
 	background: var(--yellow);
-	transition: width var(--dur-2) var(--ease);
+	transform: scaleX(0);
+	transform-origin: left;
+	transition: transform var(--dur-2) var(--ease);
 }
 
 .jz .jz-row[data-changed]::before {
-	width: 4px;
+	transform: none;
 }
 
 .jz .jz-row[data-bad]::before {
-	width: 4px;
+	transform: none;
 	background: var(--red);
 }
 

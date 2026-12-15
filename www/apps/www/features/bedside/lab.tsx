@@ -23,6 +23,7 @@ import { Mosaic, type Row } from "./mosaic";
 import { Panel, Sheet, type View } from "./sheet";
 import "./lab.css";
 import "./phone.css";
+import "@/components/reserved-text.css";
 
 const fallback = MOSAICS[0];
 
@@ -53,11 +54,11 @@ function Key() {
 	);
 }
 
-function Tally({ pairs }: { pairs: readonly Pair[] }) {
+function Counted({ pairs }: { pairs: readonly Pair[] }) {
 	const c = counts(pairs);
 
 	return (
-		<p className="lt-tally" aria-live="polite">
+		<>
 			<span>
 				<strong>{c.called}</strong> sure in the dish
 			</span>
@@ -70,7 +71,26 @@ function Tally({ pairs }: { pairs: readonly Pair[] }) {
 			<span>
 				<strong>{c.unresolved}</strong> can’t tell
 			</span>
-		</p>
+		</>
+	);
+}
+
+function Tally({ pairs }: { pairs: readonly Pair[] }) {
+	return (
+		<div className="reserved-text">
+			{MOSAICS.map((m) => (
+				<p
+					key={m.cancer}
+					className="lt-tally reserved-text__sample"
+					aria-hidden="true"
+				>
+					<Counted pairs={m.pairs} />
+				</p>
+			))}
+			<p className="lt-tally" aria-live="polite">
+				<Counted pairs={pairs} />
+			</p>
+		</div>
 	);
 }
 

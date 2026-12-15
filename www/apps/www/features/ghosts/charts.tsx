@@ -271,8 +271,7 @@ export function DriversChart({ current, zorp }: DriversChartProps) {
 					const a = active[row.key];
 					const e = expects[row.key];
 					const bar = (v: number) => ({
-						left: `${v < 0 ? 50 + v * 50 : 50}%`,
-						width: `${Math.abs(v) * 50}%`,
+						transform: `translateX(50%) scaleX(${v / 2})`,
 					});
 					return (
 						<div key={row.key} className="gh-driver">

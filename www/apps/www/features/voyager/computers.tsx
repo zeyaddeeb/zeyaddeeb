@@ -64,7 +64,9 @@ const deadAt =
 		(bytesOf(computers[2]) * (DEAD + 0.5)) / CHIPS) /
 	totalBytes;
 
-const fmt = (n: number) => n.toLocaleString("en-US");
+const numberFormat = new Intl.NumberFormat("en-US");
+
+const fmt = (n: number) => numberFormat.format(n);
 
 function Scale() {
 	const ratio = MODEL_BYTES / MEMORY_BYTES;

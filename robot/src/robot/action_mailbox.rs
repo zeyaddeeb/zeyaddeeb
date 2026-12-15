@@ -7,6 +7,7 @@ pub struct ActionMailbox {
     expected: Option<(u64, u64)>,
     reply: Option<ActionMsg>,
 }
+
 impl ActionMailbox {
     pub fn begin(&mut self, episode: u64) -> Option<u64> {
         if self.expected.is_some() {
@@ -18,6 +19,7 @@ impl ActionMailbox {
 
         Some(self.next_id)
     }
+
     pub fn receive(&mut self, message: ActionMsg) {
         if message.protocol_version == ENVIRONMENT_VERSION
             && self.expected == Some((message.episode, message.request_id))
@@ -30,6 +32,7 @@ impl ActionMailbox {
             self.reply = Some(message);
         }
     }
+
     pub fn take(&mut self) -> Option<ActionMsg> {
         let reply = self.reply.take()?;
 
@@ -37,6 +40,7 @@ impl ActionMailbox {
 
         Some(reply)
     }
+
     pub fn cancel(&mut self) {
         self.expected = None;
         self.reply = None;
@@ -46,6 +50,7 @@ impl ActionMailbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn response(episode: u64, request_id: u64) -> ActionMsg {
         ActionMsg {
             protocol_version: ENVIRONMENT_VERSION,
@@ -55,6 +60,7 @@ mod tests {
             stats: None,
         }
     }
+
     #[test]
     fn bounds_requests_and_discards_stale_reset_reconnect_and_duplicate_replies() {
         let mut mailbox = ActionMailbox::default();

@@ -152,13 +152,15 @@ export function offParts(year: number): Set<PartId> {
 	return out;
 }
 
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "numeric",
+	year: "numeric",
+	timeZone: "UTC",
+});
+
 export const formatDate = (iso: string) =>
-	new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
-		month: "short",
-		day: "numeric",
-		year: "numeric",
-		timeZone: "UTC",
-	});
+	dateFormat.format(new Date(`${iso}T12:00:00Z`));
 
 export const formatMoment = (m: Moment) =>
 	m.approx ? `Around ${m.date.slice(0, 4)}` : formatDate(m.date);

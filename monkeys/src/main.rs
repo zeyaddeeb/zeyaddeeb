@@ -1,9 +1,9 @@
 use anyhow::{bail, Context, Result};
 use monkeys::census::{totals, Tally, Totals};
-use monkeys::walk::{walk, Checked};
 use monkeys::count::Counter;
 use monkeys::decide::{decide, Limits};
 use monkeys::rank::{Cores, Index};
+use monkeys::walk::{walk, Checked};
 use monkeys::{brute, line};
 use std::time::Instant;
 
@@ -17,7 +17,9 @@ struct Args {
 
 fn args() -> Result<Args> {
     let mut it = std::env::args().skip(1);
-    let command = it.next().context("usage: monkeys <census|brute|validate> [--max N]")?;
+    let command = it
+        .next()
+        .context("usage: monkeys <census|brute|validate> [--max N]")?;
     let mut out = Args {
         command,
         max: 30,
@@ -118,7 +120,10 @@ fn main() -> Result<()> {
             if bad > 0 {
                 bail!("{bad} lengths disagree");
             }
-            println!("census agrees with brute force at every length up to {}", a.max);
+            println!(
+                "census agrees with brute force at every length up to {}",
+                a.max
+            );
             print(&rows);
         }
         "rank" | "row" | "after" => {
@@ -128,20 +133,33 @@ fn main() -> Result<()> {
             };
             let t = Instant::now();
             let index = Index::new(a.max, walk(a.max, &limits, Cores::default));
-            eprintln!("index to {} digits: {} satisfactory cores, {:.1}s", a.max, index.cores.len(), t.elapsed().as_secs_f64());
+            eprintln!(
+                "index to {} digits: {} satisfactory cores, {:.1}s",
+                a.max,
+                index.cores.len(),
+                t.elapsed().as_secs_f64()
+            );
             for arg in &a.rest {
                 let t = Instant::now();
                 match a.command.as_str() {
                     "rank" => {
                         let lines = line::parse(arg)?;
                         let below = index.below(&lines).context("longer than the index")?;
-                        let own = monkeys::machine::Table::new(&lines).map(|t| decide(&t, &limits).0);
-                        println!("{arg} below={below} verdict={own:?} ({:.2}s)", t.elapsed().as_secs_f64());
+                        let own =
+                            monkeys::machine::Table::new(&lines).map(|t| decide(&t, &limits).0);
+                        println!(
+                            "{arg} below={below} verdict={own:?} ({:.2}s)",
+                            t.elapsed().as_secs_f64()
+                        );
                     }
                     "row" => {
                         let row: i128 = arg.parse()?;
                         let lines = index.row_of(row).context("row beyond the index")?;
-                        println!("row {row} = {} ({:.2}s)", line::digits(&lines), t.elapsed().as_secs_f64());
+                        println!(
+                            "row {row} = {} ({:.2}s)",
+                            line::digits(&lines),
+                            t.elapsed().as_secs_f64()
+                        );
                     }
                     _ => {
                         let mut lines = line::parse(arg)?;

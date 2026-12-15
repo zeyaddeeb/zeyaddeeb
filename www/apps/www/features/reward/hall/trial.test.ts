@@ -24,7 +24,8 @@ import {
 	slide,
 	way,
 } from "./boards";
-import { dealt, foundBy, ROOMS, STUCK } from "./deal";
+import { dealt, foundBy, pack, ROOMS, STUCK, search } from "./deal";
+import { DEAL } from "./deal-data";
 import { AS_RUN, BUDGETS, everySheet, flip, keyOf, type Sheet } from "./sheet";
 import { DOORS, hope, judge, OPENS, plan, tallyAt } from "./trial";
 
@@ -101,6 +102,11 @@ describe("the deal", () => {
 		expect(hall.able).toHaveLength(ROOMS - STUCK);
 		expect(hall.every).toHaveLength(ROOMS);
 		expect(STUCK / ROOMS).toBeCloseTo(0.22, 2);
+	});
+
+	it("ships the deal the full search finds", () => {
+		expect(DEAL).toBe(pack(search()));
+		expect(dealt().rooms).toEqual(search());
 	});
 
 	it("deals the same boards every time and none that start close to home", () => {

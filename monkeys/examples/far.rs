@@ -17,5 +17,11 @@ fn main() {
         }
         c.apply(&line);
     }
-    println!("figure {k} = {last} after {} steps, span {}..{}, {:.1}s", c.time, c.lo, c.hi, t.elapsed().as_secs_f64());
+    println!(
+        "figure {k} = {last} after {} steps, span {}..{}, {:.1}s",
+        c.time,
+        c.lo,
+        c.hi,
+        t.elapsed().as_secs_f64()
+    );
 }

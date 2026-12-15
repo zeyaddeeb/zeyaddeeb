@@ -1,9 +1,10 @@
 "use client";
 
 import { LifeArrow, SourceLink } from "@zeyaddeeb/ui";
-import { PROFILE_URLS, SITE_NAME, SITE_PORTRAIT } from "@zeyaddeeb/ui/site";
+import { PROFILE_URLS, SITE_NAME } from "@zeyaddeeb/ui/site";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import portrait from "./portrait.webp";
 import "./desk.css";
 
 const LINKS = [
@@ -87,10 +88,10 @@ export function Desk() {
 				</h1>
 				<div className="desk__intro">
 					<img
-						src={SITE_PORTRAIT}
+						src={portrait.src}
 						alt={SITE_NAME}
-						width={1181}
-						height={1332}
+						width={portrait.width}
+						height={portrait.height}
 						className="desk__portrait"
 					/>
 					<p className="desk__lede">

@@ -178,7 +178,11 @@ impl Rp1 {
                 }
             }
             SYS_RIO0 => {
-                let mask = if pins == 32 { u32::MAX } else { (1 << pins) - 1 };
+                let mask = if pins == 32 {
+                    u32::MAX
+                } else {
+                    (1 << pins) - 1
+                };
                 match offset {
                     0x00 => b.out = apply(alias, b.out, value) & mask,
                     0x04 => b.oe = apply(alias, b.oe, value) & mask,

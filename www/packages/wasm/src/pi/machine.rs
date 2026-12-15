@@ -215,7 +215,9 @@ impl Machine {
                 let core = &self.cores[target];
                 for (register, value) in Machine::state(core).into_iter().enumerate() {
                     if value != 0 {
-                        self.board.trace.write(call.time, core.id, register as u8, value);
+                        self.board
+                            .trace
+                            .write(call.time, core.id, register as u8, value);
                     }
                 }
                 self.set_run(target, Run::Running, call.time);

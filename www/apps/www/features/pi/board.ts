@@ -17,6 +17,7 @@ import {
 	LineBasicMaterial,
 	LineSegments,
 	type Material,
+	Matrix4,
 	Mesh,
 	MeshBasicMaterial,
 	MeshPhysicalMaterial,
@@ -26,7 +27,6 @@ import {
 	PCFShadowMap,
 	PerspectiveCamera,
 	PlaneGeometry,
-	PMREMGenerator,
 	Quaternion,
 	RingGeometry,
 	Scene,
@@ -43,6 +43,8 @@ import {
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { environmentFrom } from "@/lib/three/environment";
+import { warmUp } from "@/lib/three/warm-up";
 
 export const MODEL_URL = "/pi/pi5.glb";
 
@@ -69,6 +71,10 @@ const LINK_PATH: [number, number][] = [
 	[50.6, 27.6],
 	[53.6, 27.6],
 ];
+
+const UP = new Vector3(0, 1, 0);
+const FILL = { x: 0.95, y: 0.92 } as const;
+const NEAREST = 20;
 
 const X = (x: number) => x - BOARD.width / 2;
 const Z = (y: number) => y - BOARD.depth / 2;
@@ -225,18 +231,19 @@ export class BoardScene {
 		packets: InstancedMesh;
 		curve: CatmullRomCurve3;
 	} | null = null;
-	private readonly corners: Vector3[] = [];
+	private corners = new Float32Array();
 	private readonly center = new Vector3();
-	private fit = "";
-	private distance = 200;
 	private width = 1;
 	private height = 1;
 	private signature = "";
-	private disposed = false;
+	private ready = false;
+	private readonly closing = new AbortController();
 
 	constructor(canvas: HTMLCanvasElement, palette: BoardPalette) {
 		this.palette = palette;
 		this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+		this.renderer.debug.checkShaderErrors =
+			process.env.NODE_ENV !== "production";
 		this.renderer.setClearColor(0x000000, 0);
 		this.renderer.outputColorSpace = SRGBColorSpace;
 		this.renderer.toneMapping = NeutralToneMapping;
@@ -249,16 +256,6 @@ export class BoardScene {
 			write: new Color(palette.yellow),
 			read: new Color(palette.red),
 		};
-
-		const pmrem = new PMREMGenerator(this.renderer);
-		const room = new RoomEnvironment();
-		const environment = pmrem.fromScene(room, 0.04).texture;
-
-		room.dispose();
-		pmrem.dispose();
-		this.textures.push(environment);
-		this.scene.environment = environment;
-		this.scene.environmentIntensity = 0.75;
 
 		this.scene.add(new HemisphereLight(0xffffff, 0x1c1c1a, 0.45));
 		this.key = new DirectionalLight(0xfff6ea, 2.1);
@@ -281,15 +278,35 @@ export class BoardScene {
 		void this.load();
 	}
 
+	private async light() {
+		const room = new RoomEnvironment();
+		const environment = await environmentFrom(this.renderer, room, 0.04);
+
+		room.dispose();
+
+		if (this.closing.signal.aborted) {
+			environment.dispose();
+
+			return;
+		}
+
+		this.textures.push(environment.texture);
+		this.scene.environment = environment.texture;
+		this.scene.environmentIntensity = 0.75;
+	}
+
 	private async load() {
 		const loader = new GLTFLoader();
 
 		loader.setMeshoptDecoder(MeshoptDecoder);
 
 		try {
-			const gltf = await loader.loadAsync(MODEL_URL);
+			const [gltf] = await Promise.all([
+				loader.loadAsync(MODEL_URL),
+				this.light(),
+			]);
 
-			if (this.disposed) return;
+			if (this.closing.signal.aborted) return;
 
 			const board = gltf.scene.getObjectByName("board") ?? gltf.scene;
 			const anchors = readAnchors(board.userData?.anchors);
@@ -323,11 +340,30 @@ export class BoardScene {
 			this.root.add(gltf.scene);
 			this.overlays(anchors, gltf.scene);
 			this.frame();
-			this.renderer.shadowMap.needsUpdate = true;
+			await this.warm();
+			this.ready = !this.closing.signal.aborted;
 			this.signature = "";
 		} catch {
 			this.live = null;
 		}
+	}
+
+	private async warm() {
+		const packets = this.live?.packets;
+
+		if (!packets) return;
+
+		packets.setMatrixAt(0, new Matrix4());
+		packets.setColorAt(0, this.colors.write);
+		packets.count = 1;
+		this.place(0);
+		await warmUp({
+			renderer: this.renderer,
+			scene: this.scene,
+			camera: this.camera,
+			signal: this.closing.signal,
+		});
+		packets.count = 0;
 	}
 
 	private overlays(anchors: ModelAnchors, model: Object3D) {
@@ -656,7 +692,7 @@ export class BoardScene {
 	private frame() {
 		const box = new Box3();
 		const point = new Vector3();
-		const samples: Vector3[] = [];
+		const samples: number[] = [];
 
 		this.root.updateMatrixWorld(true);
 		this.root.traverse((node) => {
@@ -669,17 +705,20 @@ export class BoardScene {
 
 			for (let i = 0; i < position.count; i += step)
 				samples.push(
-					point
+					...point
 						.fromBufferAttribute(position, i)
-						.applyMatrix4(node.matrixWorld)
-						.clone(),
+						.applyMatrix4(node.matrixWorld),
 				);
 		});
 
 		box.getCenter(this.center);
-		this.corners.length = 0;
-		this.corners.push(...samples);
-		this.fit = "";
+
+		const { x, y, z } = this.center;
+
+		this.corners = Float32Array.from(
+			samples,
+			(value, i) => value - [x, y, z][i % 3],
+		);
 	}
 
 	private place(yaw: number) {
@@ -690,43 +729,38 @@ export class BoardScene {
 			Math.sin(elevation),
 			Math.cos(elevation) * Math.cos(azimuth),
 		);
-		const projected = new Vector3();
-		const fits = (distance: number) => {
-			this.camera.position
-				.copy(this.center)
-				.addScaledVector(direction, distance);
-			this.camera.lookAt(this.center);
-			this.camera.updateMatrixWorld();
+		const right = new Vector3().crossVectors(UP, direction).normalize();
+		const up = new Vector3().crossVectors(direction, right);
+		const tall = Math.tan((this.camera.fov * Math.PI) / 360) * FILL.y;
+		const wide =
+			Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * FILL.x;
+		const { corners } = this;
+		let distance = NEAREST;
 
-			return this.corners.every((corner) => {
-				projected.copy(corner).project(this.camera);
-				return Math.abs(projected.x) <= 0.95 && Math.abs(projected.y) <= 0.92;
-			});
-		};
-		const key = `${yaw.toFixed(3)}|${this.camera.aspect.toFixed(4)}`;
+		for (let i = 0; i < corners.length; i += 3) {
+			const x = corners[i];
+			const y = corners[i + 1];
+			const z = corners[i + 2];
+			const ahead = x * direction.x + y * direction.y + z * direction.z;
+			const across = Math.abs(x * right.x + y * right.y + z * right.z);
+			const above = Math.abs(x * up.x + y * up.y + z * up.z);
 
-		if (key !== this.fit) {
-			let near = 20;
-			let far = 800;
-
-			for (let i = 0; i < 20; i++) {
-				const mid = (near + far) / 2;
-
-				if (fits(mid)) far = mid;
-				else near = mid;
-			}
-
-			this.fit = key;
-			this.distance = far;
+			distance = Math.max(
+				distance,
+				ahead + across / wide,
+				ahead + above / tall,
+			);
 		}
 
-		fits(this.distance);
+		this.camera.position.copy(this.center).addScaledVector(direction, distance);
+		this.camera.lookAt(this.center);
+		this.camera.updateMatrixWorld();
 	}
 
 	draw(state: BoardState, yaw: number): Anchor[] | null {
 		const live = this.live;
 
-		if (!live) return null;
+		if (!live || !this.ready) return null;
 
 		const key = [
 			state.led.toFixed(2),
@@ -794,7 +828,7 @@ export class BoardScene {
 	}
 
 	dispose() {
-		this.disposed = true;
+		this.closing.abort();
 		for (const g of this.geometries) g.dispose();
 		for (const m of this.materials) m.dispose();
 		for (const t of this.textures) t.dispose();

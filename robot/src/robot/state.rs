@@ -245,6 +245,7 @@ pub fn extract_robot_state(query: &JointReadQuery) -> Option<RobotState> {
 mod tests {
     use super::*;
     use bevy::ecs::system::SystemState;
+
     #[test]
     fn joint_rates_follow_the_rotated_hinge_axis() {
         let rotation = Quat::from_rotation_x(PI / 2.0);

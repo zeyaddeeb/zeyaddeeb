@@ -161,7 +161,12 @@ export function CopyReadout({ reading }: { reading: Reading }) {
 export function CrowdReadout({ reading }: { reading: Reading }) {
 	const t = reading.tally;
 
-	const share = (n: number) => `${t?.total ? (100 * n) / t.total : 0}%`;
+	const share = (n: number) => (t?.total ? n / t.total : 0);
+	const settled = share(t?.settledClockwise ?? 0);
+	const clockwise = share(t ? t.clockwise - t.settledClockwise : 0);
+	const segment = (from: number, size: number) => ({
+		transform: `translateX(${from * 100}%) scaleX(${size})`,
+	});
 
 	return (
 		<div className="at-readout-stack">
@@ -173,19 +178,14 @@ export function CrowdReadout({ reading }: { reading: Reading }) {
 			</p>
 			<div className={`at-readout${t ? "" : " at-reserve"}`} aria-hidden={!t}>
 				<div className="at-tally__bar" aria-hidden="true">
-					<span
-						data-part="settled-clockwise"
-						style={{ width: share(t?.settledClockwise ?? 0) }}
-					/>
-					<span
-						data-part="clockwise"
-						style={{ width: share(t ? t.clockwise - t.settledClockwise : 0) }}
-					/>
+					<span data-part="settled-clockwise" style={segment(0, settled)} />
+					<span data-part="clockwise" style={segment(settled, clockwise)} />
 					<span
 						data-part="anticlockwise"
-						style={{
-							width: share(t ? t.anticlockwise - t.settledAnticlockwise : 0),
-						}}
+						style={segment(
+							settled + clockwise,
+							share(t ? t.anticlockwise - t.settledAnticlockwise : 0),
+						)}
 					/>
 					<span
 						data-part="settled-anticlockwise"

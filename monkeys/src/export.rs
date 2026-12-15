@@ -1,14 +1,14 @@
+use crate::census::catalog;
 use crate::count::profile;
 use crate::decide::{decide, Limits, Proof, Verdict};
+use crate::fast::{Burst, Fast};
 use crate::line::{self, digits, length, Key, Line, Move};
 use crate::machine::Table;
 use crate::rank::{Cores, Index};
 use crate::rows::{figure, stream};
-use crate::census::catalog;
-use crate::fast::{Burst, Fast};
 use crate::walk::walk;
-use rayon::prelude::*;
 use anyhow::{bail, ensure, Context, Result};
+use rayon::prelude::*;
 use serde::Serialize;
 use std::time::Instant;
 
@@ -170,6 +170,7 @@ fn orderings(lines: &[Line], out: &mut Vec<Vec<Line>>) {
             rest.insert(i, line);
         }
     }
+
     rec(&mut lines.to_vec(), &mut Vec::new(), out);
 }
 
@@ -190,6 +191,7 @@ fn completions(core: &[Line], lmax: usize, all: &[Line]) -> Vec<Vec<Line>> {
             }
         }
     }
+
     let mut out = Vec::new();
     let mut taken = core.to_vec();
     rec(0, lmax - length(core), &mut taken, all, &mut out);
@@ -282,7 +284,11 @@ pub fn far(index: &Index, lmax: usize) -> Result<(Vec<Far>, u64)> {
                 .collect();
             let started = Instant::now();
             eprintln!("  start {} rows of {}", rows.len(), digits(&core.lines));
-            let mut probe = vec![Wanted { from: 1, to: AGREE, slot: 0 }];
+            let mut probe = vec![Wanted {
+                from: 1,
+                to: AGREE,
+                slot: 0,
+            }];
             let (quick, _, _) = windows(&table, &mut probe, BUDGET);
             let agree = quick.first().map(Vec::as_slice)
                 == Some(crate::rows::first_figures(&table, AGREE as usize).as_slice());
@@ -309,7 +315,11 @@ pub fn far(index: &Index, lmax: usize) -> Result<(Vec<Far>, u64)> {
                 started.elapsed().as_secs_f64(),
                 if done { "" } else { " UNFINISHED" }
             );
-            assert!(agree, "run-length simulator disagrees on {}", digits(&core.lines));
+            assert!(
+                agree,
+                "run-length simulator disagrees on {}",
+                digits(&core.lines)
+            );
             let far = rows
                 .iter()
                 .zip(figures)
@@ -328,10 +338,16 @@ pub fn far(index: &Index, lmax: usize) -> Result<(Vec<Far>, u64)> {
         })
         .collect();
     let unfinished = results.iter().filter(|r| !r.2).count();
-    ensure!(unfinished == 0, "{unfinished} closed machines did not reach their rows");
+    ensure!(
+        unfinished == 0,
+        "{unfinished} closed machines did not reach their rows"
+    );
     let steps = results.iter().map(|r| r.1).max().unwrap_or(0);
     let mut out: Vec<Far> = results.into_iter().flat_map(|r| r.0).collect();
-    ensure!(out.iter().all(|f| f.row != "0"), "a closed row failed to rank");
+    ensure!(
+        out.iter().all(|f| f.row != "0"),
+        "a closed row failed to rank"
+    );
     out.sort_by_key(|f| f.row.parse::<i128>().unwrap_or_default());
     Ok((out, steps))
 }
@@ -376,7 +392,10 @@ pub fn run(depth: usize, out: &str) -> Result<()> {
     let holdouts = found.tally.holdouts.clone();
     let leaves = found.tally.leaves;
     let index = Index::new(depth, found);
-    eprintln!("census and index to {depth} digits: {:.1}s", t.elapsed().as_secs_f64());
+    eprintln!(
+        "census and index to {depth} digits: {:.1}s",
+        t.elapsed().as_secs_f64()
+    );
 
     let mut mismatched = 0usize;
     for core in &index.cores {
@@ -385,8 +404,14 @@ pub fn run(depth: usize, out: &str) -> Result<()> {
             mismatched += 1;
         }
     }
-    ensure!(mismatched == 0, "{mismatched} cores decide differently from the census");
-    eprintln!("every satisfactory core decides the same alone: {:.1}s", t.elapsed().as_secs_f64());
+    ensure!(
+        mismatched == 0,
+        "{mismatched} cores decide differently from the census"
+    );
+    eprintln!(
+        "every satisfactory core decides the same alone: {:.1}s",
+        t.elapsed().as_secs_f64()
+    );
 
     let lengths: Vec<LengthRow> = index
         .totals
@@ -405,7 +430,10 @@ pub fn run(depth: usize, out: &str) -> Result<()> {
         .collect();
 
     let list = Index::new(LIST, walk(LIST, &limits, Cores::default));
-    eprintln!("list index to {LIST} digits: {:.1}s", t.elapsed().as_secs_f64());
+    eprintln!(
+        "list index to {LIST} digits: {:.1}s",
+        t.elapsed().as_secs_f64()
+    );
     let mut kinds = [0i128; 3];
     let mut closed_rows = 0i128;
     let mut closed_first: Option<(i128, Vec<Line>)> = None;
@@ -442,14 +470,17 @@ pub fn run(depth: usize, out: &str) -> Result<()> {
             row,
             dn: digits(&seq),
             proof: proof_name(&proof),
-            figures: (1..=FIRST as u64).map(|k| (b'0' + figure(&table, &s, k)) as char).collect(),
+            figures: (1..=FIRST as u64)
+                .map(|k| (b'0' + figure(&table, &s, k)) as char)
+                .collect(),
             figure: f,
             digit: 1 - f,
         });
     }
 
     let turing = line::parse(TURING_I)?;
-    let (_, proof) = satisfactory(&turing, &limits).context("Turing's machine I is satisfactory")?;
+    let (_, proof) =
+        satisfactory(&turing, &limits).context("Turing's machine I is satisfactory")?;
     let below = list.below(&turing).context("rank")?;
     let shorter = index.before[TURING_I.len()];
     let turing = Turing {
@@ -476,7 +507,10 @@ pub fn run(depth: usize, out: &str) -> Result<()> {
     let wall = Wall {
         length: depth,
         letters: line::letters(&wall_dn),
-        lines: wall.iter().map(|l| digits(std::slice::from_ref(l))).collect(),
+        lines: wall
+            .iter()
+            .map(|l| digits(std::slice::from_ref(l)))
+            .collect(),
         dn: wall_dn,
         known: known.to_string(),
         undecided: index.totals[depth].unknown.to_string(),

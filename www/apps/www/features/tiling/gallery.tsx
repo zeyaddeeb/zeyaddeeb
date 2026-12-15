@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CanvasTouchToggle } from "@/components/canvas-touch-toggle";
+import { ReservedText } from "@/components/reserved-text";
 import {
 	drawTiling,
 	glide,
@@ -11,7 +12,10 @@ import {
 } from "@/features/tiling/engine";
 import { TilingView } from "@/features/tiling/tiling-view";
 import { fitCanvas } from "@/lib/canvas";
-import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
+import {
+	useInView,
+	useReducedMotion,
+} from "@/lib/hooks/use-animation-activity";
 import {
 	useCanvasInteraction,
 	useCanvasWheel,
@@ -34,8 +38,11 @@ function StagedPlate({
 	const zoomRef = useRef({ cur: 1, target: 1 });
 	const dragRef = useRef<{ x: number; y: number } | null>(null);
 	const reducedRef = useRef(false);
+	const inView = useInView(wrapperRef);
+	const inViewRef = useRef(inView);
 
 	reducedRef.current = useReducedMotion();
+	inViewRef.current = inView;
 
 	const { touchActive, setTouchActive, canInteract, touchAction } =
 		useCanvasInteraction();
@@ -166,6 +173,8 @@ function StagedPlate({
 
 			lastTime = now;
 
+			if (!inViewRef.current) return;
+
 			const { tiling, layout, colors, theme } = handlesRef.current;
 			const ctx = canvas.getContext("2d");
 
@@ -277,6 +286,9 @@ function StagedPlate({
 	);
 }
 
+const TITLES = VARIANTS.map((variant) => variant.title);
+const BLURBS = VARIANTS.map((variant) => variant.blurb);
+
 export default function CircleLimitGallery() {
 	const { wasm, loading } = useWasm();
 	const [heroId, setHeroId] = useState("heaven");
@@ -331,9 +343,11 @@ export default function CircleLimitGallery() {
 							Plate {hero.plate} · {`{${hero.p},${hero.q}}`} · on view
 						</p>
 						<p className="mt-3 font-display text-2xl font-medium tracking-tight">
-							{hero.title}
+							<ReservedText text={hero.title} samples={TITLES} />
 						</p>
-						<p className="mt-3 font-serif text-lg leading-snug">{hero.blurb}</p>
+						<p className="mt-3 font-serif text-lg leading-snug">
+							<ReservedText text={hero.blurb} samples={BLURBS} />
+						</p>
 					</div>
 					<p className="font-mono text-[11px] leading-relaxed text-dim">
 						{tileCounts[hero.id]

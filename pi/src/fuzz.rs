@@ -256,7 +256,9 @@ fn registers(op: &Op) -> Vec<u8> {
         | Op::Select { rd, rn, rm, .. }
         | Op::TwoSource { rd, rn, rm, .. }
         | Op::Crc { rd, rn, rm, .. } => vec![rd, rn, rm],
-        Op::CondCompare { rn, rm, immediate, .. } => {
+        Op::CondCompare {
+            rn, rm, immediate, ..
+        } => {
             if immediate {
                 vec![rn]
             } else {
@@ -269,9 +271,13 @@ fn registers(op: &Op) -> Vec<u8> {
             _ => vec![rt, rn],
         },
         Op::Pair { rt, rt2, rn, .. } => vec![rt, rt2, rn],
-        Op::Exclusive { rs, rt, rt2, rn, .. } => vec![rs, rt, rt2, rn],
+        Op::Exclusive {
+            rs, rt, rt2, rn, ..
+        } => vec![rs, rt, rt2, rn],
         Op::Atomic { rs, rt, rn, .. } => vec![rs, rt, rn],
-        Op::CompareSwap { rs, rt, rn, pair, .. } => {
+        Op::CompareSwap {
+            rs, rt, rn, pair, ..
+        } => {
             if pair {
                 vec![rs, rs + 1, rt, rt + 1, rn]
             } else {
@@ -289,9 +295,7 @@ fn testable(op: &Op) -> bool {
     }
     match *op {
         Op::AddImm { rd, s, .. } => s || rd != 31,
-        Op::LogicImm { rd, op: l, .. } => {
-            l == zeyaddeeb_wasm::pi::decode::Logic::Ands || rd != 31
-        }
+        Op::LogicImm { rd, op: l, .. } => l == zeyaddeeb_wasm::pi::decode::Logic::Ands || rd != 31,
         Op::AddExtended { rd, s, .. } => s || rd != 31,
         Op::Adr { .. }
         | Op::MoveWide { .. }
@@ -327,9 +331,7 @@ fn testable(op: &Op) -> bool {
             index,
             ..
         } => {
-            rn != 31
-                && !(load && rt == rt2)
-                && (index == Index::Offset || (rt != rn && rt2 != rn))
+            rn != 31 && !(load && rt == rt2) && (index == Index::Offset || (rt != rn && rt2 != rn))
         }
         Op::Exclusive {
             op,

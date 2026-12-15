@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ReservedText } from "@/components/reserved-text";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
-import { DRESSED, fitOf } from "./atelier";
+import { DRESSED, type Layout } from "./atelier";
 import { type FormId, formOf } from "./forms";
-import { clothMesh } from "./mesh";
 import { grainAt, type Press } from "./net";
 import {
 	Actions,
@@ -16,7 +15,8 @@ import {
 	type Reading,
 	Thread,
 } from "./panel";
-import type { Dressing } from "./stage";
+import type { Sewn } from "./protocol";
+import type { Dressing, FormStage } from "./stage";
 import {
 	bestFor,
 	CAPTIONS,
@@ -29,6 +29,7 @@ import {
 	type Preset,
 } from "./story";
 import { useStages } from "./use-stages";
+import { useTailor } from "./use-tailor";
 import { FormView, grainOf } from "./view";
 import "./bias.css";
 import "./phone.css";
@@ -45,7 +46,7 @@ const TABS: { id: Tab; label: string }[] = [
 
 interface Growth {
 	index: number;
-	start: number;
+	press: Press;
 	reach: number;
 }
 
@@ -56,6 +57,8 @@ export function BiasLab() {
 	const tableCanvas = useRef<HTMLCanvasElement>(null);
 	const { stages, ready } = useStages(root, formCanvas, tableCanvas);
 	const growing = useRef<Growth | null>(null);
+	const worn = useRef<{ stage: FormStage; form: FormId } | null>(null);
+	const facing = useRef<[number, number] | null>(null);
 	const [form, setForm] = useState<FormId>("ball");
 	const [fill, setFill] = useState(OPENING.fill);
 	const [sewn, setSewn] = useState<Press[]>(OPENING.sewn);
@@ -70,54 +73,54 @@ export function BiasLab() {
 		count: 2,
 	});
 
-	useEffect(() => {
-		if (!ready) return;
-
+	const dress = (done: Sewn, layout: Layout) => {
 		const s = stages.current;
 
-		if (!s) return;
+		if (!s || layout.form !== form) return;
 
-		s.form.setForm(formOf(form));
-	}, [ready, form, stages]);
+		if (worn.current?.stage !== s.form || worn.current.form !== layout.form) {
+			worn.current = { stage: s.form, form: layout.form };
+			s.form.setForm(formOf(layout.form));
+		}
 
-	useEffect(() => {
-		if (!ready) return;
+		if (facing.current) {
+			s.form.view(...facing.current);
+			facing.current = null;
+		}
 
-		const frame = requestAnimationFrame(() => {
-			const s = stages.current;
+		const { pieces } = s.palette;
+		const dressings: Dressing[] = done.pieces.map(({ mesh }, i) => ({
+			mesh,
+			color: pieces[i % pieces.length],
+			loose: layout.loose !== null && i === done.pieces.length - 1,
+		}));
+		const g = growing.current;
+		const grows = g !== null && layout.loose === g.press;
 
-			if (!s) return;
+		if (grows && g.index < dressings.length) {
+			g.reach = dressings[g.index].mesh.reach;
+			dressings[g.index].reach = 0;
+		}
 
-			const fitted = fitOf({ form, fill, sewn, loose }, rough);
-			const { cuts } = fitted.fit;
-			const dressings: Dressing[] = cuts.map((cut, i) => ({
-				mesh: clothMesh(fitted.form, cut),
-				color: s.palette.pieces[i % s.palette.pieces.length],
-				loose: loose !== null && i === cuts.length - 1,
-			}));
-			const g = growing.current;
-
-			if (g && g.index < dressings.length) {
-				g.reach = dressings[g.index].mesh.reach;
-				dressings[g.index].reach = 0;
-			}
-
-			s.form.dress(dressings);
-			s.table.lay(
-				dressings,
-				cuts.map((cut) => cut.bounds),
-			);
-			setReading({
-				coverage: fitted.fit.coverage,
-				cloth: fitted.fit.cloth,
-				count: cuts.length,
-			});
-
-			if (g) setGrown((n) => n + 1);
+		s.form.dress(dressings);
+		s.table.lay(
+			dressings,
+			done.pieces.map((piece) => piece.bounds),
+		);
+		setReading({
+			coverage: done.coverage,
+			cloth: done.cloth,
+			count: done.pieces.length,
 		});
 
-		return () => cancelAnimationFrame(frame);
-	}, [ready, stages, form, fill, sewn, loose, rough]);
+		if (grows) setGrown((n) => n + 1);
+	};
+
+	const sew = useTailor(dress);
+
+	useEffect(() => {
+		if (ready) sew({ form, fill, sewn, loose }, rough);
+	}, [ready, sew, form, fill, sewn, loose, rough]);
 
 	useEffect(() => {
 		const g = growing.current;
@@ -143,7 +146,7 @@ export function BiasLab() {
 	}, [grown, reduced, stages]);
 
 	const pin = (press: Press) => {
-		growing.current = { index: sewn.length, start: 0, reach: 0 };
+		growing.current = { index: sewn.length, press, reach: 0 };
 		setPreset(null);
 		setLoose(press);
 	};
@@ -153,7 +156,7 @@ export function BiasLab() {
 		setLoose(press);
 	};
 
-	const sew = () => {
+	const stitch = () => {
 		if (!loose) return;
 
 		setSewn([...sewn, loose]);
@@ -182,7 +185,7 @@ export function BiasLab() {
 		setLoose(null);
 		setSewn([]);
 		setPreset(null);
-		stages.current?.form.view(first.view[0], first.view[1]);
+		facing.current = first.view;
 	};
 
 	const load = (next: Preset) => {
@@ -190,7 +193,7 @@ export function BiasLab() {
 		setLoose(null);
 		setSewn(next.sewn);
 		setFill(next.fill);
-		stages.current?.form.view(next.view[0], next.view[1]);
+		facing.current = next.view;
 	};
 
 	const thread = (value: number) => {
@@ -283,7 +286,7 @@ export function BiasLab() {
 				<Actions
 					loose={loose !== null}
 					sewn={sewn.length}
-					onSew={sew}
+					onSew={stitch}
 					onUnpick={unpick}
 					onRestart={restart}
 				/>

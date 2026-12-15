@@ -1,9 +1,9 @@
 "use client";
 
 import { crdtWsBase } from "@zeyaddeeb/ui/crdt";
-import type { RgaDocument } from "@zeyaddeeb/wasm";
+import type { RgaDocument } from "@zeyaddeeb/wasm/crdt";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useWasm } from "./use-wasm";
+import { useCrdtWasm } from "./use-wasm";
 
 export type SyncStatus = "connecting" | "online" | "offline";
 
@@ -48,12 +48,21 @@ type ServerMsg =
 const BACKOFF = [1_000, 2_000, 4_000, 8_000, 15_000];
 const MAX_LOG = 8;
 
-export function useCrdt(docId: string, wsBase?: string) {
-	const { wasm, loading } = useWasm();
+export interface CrdtOptions {
+	wsBase?: string;
+	document?: boolean;
+}
+
+export function useCrdt(
+	docId: string,
+	{ wsBase, document = true }: CrdtOptions = {},
+) {
+	const { wasm } = useCrdtWasm(document);
 
 	const docRef = useRef<RgaDocument | null>(null);
+	const historyRef = useRef<CrdtOp[]>([]);
 	const wsRef = useRef<WebSocket | null>(null);
-	const pendingRef = useRef<string[]>([]);
+	const pendingRef = useRef<CrdtOp[]>([]);
 	const retryRef = useRef(0);
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const mountedRef = useRef(false);
@@ -91,30 +100,45 @@ export function useCrdt(docId: string, wsBase?: string) {
 		setOpLog((prev) => [{ dir, label }, ...prev].slice(0, MAX_LOG));
 	}, []);
 
-	const enqueueOrSend = useCallback((payload: string) => {
+	const enqueueOrSend = useCallback((op: CrdtOp) => {
 		if (wsRef.current?.readyState === WebSocket.OPEN) {
-			wsRef.current.send(payload);
+			wsRef.current.send(JSON.stringify({ type: "op", op }));
 		} else {
-			pendingRef.current.push(payload);
+			pendingRef.current.push(op);
 			setPendingCount(pendingRef.current.length);
 		}
 	}, []);
 
 	const flushPending = useCallback((ws: WebSocket) => {
-		for (const msg of pendingRef.current) ws.send(msg);
+		for (const op of pendingRef.current)
+			ws.send(JSON.stringify({ type: "op", op }));
 
 		pendingRef.current = [];
 		setPendingCount(0);
 	}, []);
 
 	useEffect(() => {
-		mountedRef.current = true;
+		if (!document || !wasm) return;
 
-		if (loading || !wasm) return;
+		const site = Math.floor(Math.random() * 0xffffffff);
+		const doc = new wasm.RgaDocument(site);
 
-		siteIdRef.current = Math.floor(Math.random() * 0xffffffff);
-		docRef.current = new wasm.RgaDocument(siteIdRef.current);
+		if (historyRef.current.length > 0)
+			doc.apply_batch(JSON.stringify(historyRef.current));
+
+		siteIdRef.current = site;
+		docRef.current = doc;
 		syncState();
+
+		return () => {
+			if (docRef.current === doc) docRef.current = null;
+
+			doc.free();
+		};
+	}, [document, wasm, syncState]);
+
+	useEffect(() => {
+		mountedRef.current = true;
 
 		const baseUrl = crdtWsBase(wsBase);
 
@@ -134,7 +158,16 @@ export function useCrdt(docId: string, wsBase?: string) {
 			if (timerRef.current) clearTimeout(timerRef.current);
 
 			const wsUrl = `${baseUrl}/ws/${encodeURIComponent(docIdRef.current)}`;
-			const ws = new WebSocket(wsUrl);
+			let ws: WebSocket;
+
+			try {
+				ws = new WebSocket(wsUrl);
+			} catch (error) {
+				setStatus("offline");
+				console.warn("[crdt] websocket refused", { wsUrl, error });
+
+				return;
+			}
 
 			wsRef.current = ws;
 			setStatus("connecting");
@@ -150,15 +183,14 @@ export function useCrdt(docId: string, wsBase?: string) {
 			};
 
 			ws.onmessage = (e: MessageEvent) => {
-				const doc = docRef.current;
-
-				if (!doc || !mountedRef.current || wsRef.current !== ws) return;
+				if (!mountedRef.current || wsRef.current !== ws) return;
 
 				try {
 					const msg = JSON.parse(e.data as string) as ServerMsg;
 
 					if (msg.type === "init") {
-						doc.apply_batch(JSON.stringify(msg.ops));
+						historyRef.current = [...msg.ops, ...pendingRef.current];
+						docRef.current?.apply_batch(JSON.stringify(msg.ops));
 						setStatus("online");
 						retryRef.current = 0;
 						flushPending(ws);
@@ -171,7 +203,8 @@ export function useCrdt(docId: string, wsBase?: string) {
 
 						pushLog("remote", `init — ${msg.ops.length} ops`);
 					} else if (msg.type === "op") {
-						doc.apply_remote(JSON.stringify(msg.op));
+						historyRef.current.push(msg.op);
+						docRef.current?.apply_remote(JSON.stringify(msg.op));
 						syncState();
 
 						const o = msg.op;
@@ -232,10 +265,8 @@ export function useCrdt(docId: string, wsBase?: string) {
 			if (timerRef.current) clearTimeout(timerRef.current);
 
 			wsRef.current?.close();
-			docRef.current?.free();
-			docRef.current = null;
 		};
-	}, [loading, wasm, wsBase, flushPending, syncState, pushLog]);
+	}, [wsBase, flushPending, syncState, pushLog]);
 
 	useEffect(() => {
 		const id = setInterval(() => {
@@ -270,9 +301,10 @@ export function useCrdt(docId: string, wsBase?: string) {
 
 			if (!doc) return;
 
-			const opJson = doc.insert(pos, char);
+			const op = JSON.parse(doc.insert(pos, char)) as CrdtOp;
 
-			enqueueOrSend(JSON.stringify({ type: "op", op: JSON.parse(opJson) }));
+			historyRef.current.push(op);
+			enqueueOrSend(op);
 			setTotalOps((n) => n + 1);
 			pushLog("local", `insert '${char}' @${pos}`);
 			syncState();
@@ -290,7 +322,10 @@ export function useCrdt(docId: string, wsBase?: string) {
 
 			if (!opJson) return;
 
-			enqueueOrSend(JSON.stringify({ type: "op", op: JSON.parse(opJson) }));
+			const op = JSON.parse(opJson) as CrdtOp;
+
+			historyRef.current.push(op);
+			enqueueOrSend(op);
 			setTotalOps((n) => n + 1);
 			pushLog("local", `delete @${pos}`);
 			syncState();

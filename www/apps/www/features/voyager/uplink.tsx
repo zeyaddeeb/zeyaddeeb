@@ -108,12 +108,13 @@ function save(sent: Sent | null) {
 export const openUplink = (id?: string) =>
 	window.dispatchEvent(new CustomEvent("vg-open-uplink", { detail: id }));
 
-const clock = (ms: number) =>
-	new Date(ms).toLocaleString("en-US", {
-		weekday: "short",
-		hour: "numeric",
-		minute: "2-digit",
-	});
+const clockFormat = new Intl.DateTimeFormat("en-US", {
+	weekday: "short",
+	hour: "numeric",
+	minute: "2-digit",
+});
+
+const clock = (ms: number) => clockFormat.format(ms);
 
 const span = (seconds: number) => {
 	const d = duration(seconds);

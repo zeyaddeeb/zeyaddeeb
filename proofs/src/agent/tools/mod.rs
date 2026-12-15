@@ -123,7 +123,11 @@ impl Tool {
                 fields(&[
                     (
                         "move",
-                        json!({"type": "string", "enum": super::prompts::MOVES.iter().map(|(id, _)| *id).collect::<Vec<_>>(), "description": "Pólya's move for this episode."}),
+                        json!({
+                            "type": "string",
+                            "enum": super::prompts::MOVES.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+                            "description": "Pólya's move for this episode."
+                        }),
                     ),
                     ("objective", string("What this episode will settle or test.")),
                     ("prediction", string("What you expect to see, stated so it could be wrong.")),
@@ -168,7 +172,10 @@ A statement your library already proves is refused.",
                     ("to", string("Key.")),
                     (
                         "relation",
-                        json!({"type": "string", "enum": ["implies", "equivalent", "uses", "supports", "refutes", "analogy"]}),
+                        json!({
+                            "type": "string",
+                            "enum": ["implies", "equivalent", "uses", "supports", "refutes", "analogy"]
+                        }),
                     ),
                 ]),
                 vec!["from", "to", "relation"],
@@ -242,7 +249,11 @@ Fields: margin, ratio, digits.",
                 fields(&[
                     ("title", string("A short name.")),
                     ("body", string("The pattern, in two sentences.")),
-                    ("basis", json!({"type": "array", "items": {"type": "string"}, "description": "Supporting keys."})),
+                    ("basis", json!({
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Supporting keys."
+                    })),
                 ]),
                 vec!["title", "body"],
             ),
@@ -259,10 +270,19 @@ When every obligation under a target is proved, the target is proved by composit
                     ("target", string("Key of an open target with a Lean statement, such as rh.")),
                     (
                         "from",
-                        json!({"type": "array", "items": {"type": "string"}, "maxItems": 3, "description": "Lean propositions with no free variables, e.g. ∀ s : ℂ, riemannZeta s = 0 → 1 / 2 < s.re → s.re < 1 → False"}),
+                        json!({
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "maxItems": 3,
+                            "description": "Lean propositions with no free variables, e.g. ∀ s : ℂ, riemannZeta s = 0 → 1 / 2 < s.re → s.re < 1 → False"
+                        }),
                     ),
                     ("proof", string("Optional: by and tactics proving the target from ob1, ob2, ob3, the statements in from. Leave out to let the proof search try.")),
-                    ("titles", json!({"type": "array", "items": {"type": "string"}, "description": "Optional short name for each obligation."})),
+                    ("titles", json!({
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional short name for each obligation."
+                    })),
                 ]),
                 vec!["target", "from"],
             ),

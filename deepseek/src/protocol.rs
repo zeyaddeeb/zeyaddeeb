@@ -23,6 +23,7 @@ impl Phase {
             Self::Generate => 0.0,
         }
     }
+
     pub fn default_steps(self) -> u32 {
         match self {
             Self::Pretrain => 400,

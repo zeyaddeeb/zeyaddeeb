@@ -26,6 +26,7 @@ impl Leaf<'_> {
 
 pub trait Visitor: Send + Sized {
     fn leaf(&mut self, leaf: &Leaf);
+
     fn merge(self, other: Self) -> Self;
 }
 
@@ -209,7 +210,8 @@ pub fn totals(tally: &Tally, counter: &Counter) -> Vec<Totals> {
         .collect();
     for (g, &n) in &tally.groups {
         for (l, row) in out.iter_mut().enumerate().skip(g.length as usize) {
-            let count = n as i128 * counter.arranged(&g.profile, g.lines as usize, l - g.length as usize);
+            let count =
+                n as i128 * counter.arranged(&g.profile, g.lines as usize, l - g.length as usize);
             match g.verdict {
                 Verdict::Satisfactory => row.satisfactory += count,
                 Verdict::Stuck => row.stuck += count,

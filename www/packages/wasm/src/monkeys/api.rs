@@ -384,7 +384,9 @@ fn figure_at(table: &Table, s: &Stream, k: u64) -> Option<u8> {
             if k > FIGURE_CAP {
                 return None;
             }
-            first_figures(table, k as usize).get(k as usize - 1).copied()
+            first_figures(table, k as usize)
+                .get(k as usize - 1)
+                .copied()
         }
     }
 }

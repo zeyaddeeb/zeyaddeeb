@@ -175,7 +175,6 @@ pub fn spawn_robot(
             ColliderDensity(400.0),
             CollisionMargin(0.001),
             CollisionLayers::new(GameLayer::Robot, [GameLayer::Ground, GameLayer::Ball]),
-            LockedAxes::new().lock_rotation_x().lock_rotation_y(),
             AngularDamping(0.8),
             LinearDamping(0.2),
         ))
@@ -210,7 +209,6 @@ pub fn spawn_robot(
             ColliderDensity(400.0),
             CollisionMargin(0.001),
             CollisionLayers::new(GameLayer::Robot, [GameLayer::Ground, GameLayer::Ball]),
-            LockedAxes::new().lock_rotation_x().lock_rotation_y(),
             AngularDamping(0.8),
             LinearDamping(0.2),
         ))
@@ -246,7 +244,6 @@ pub fn spawn_robot(
             CollisionLayers::new(GameLayer::Robot, [GameLayer::Ground, GameLayer::Ball]),
             Friction::new(0.4).with_combine_rule(CoefficientCombine::Average),
             Restitution::ZERO.with_combine_rule(CoefficientCombine::Min),
-            LockedAxes::new().lock_rotation_x().lock_rotation_y(),
             AngularDamping(0.6),
             LinearDamping(0.3),
         ))
@@ -516,6 +513,61 @@ pub fn spawn_robot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_shoulders_follow_the_body_when_it_turns() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            TransformPlugin,
+            AssetPlugin::default(),
+            PhysicsPlugins::default(),
+        ))
+        .init_asset::<Mesh>()
+        .init_asset::<StandardMaterial>()
+        .insert_resource(TimeUpdateStrategy::FixedTimesteps(1))
+        .insert_resource(Gravity(Vec3::ZERO))
+        .insert_resource(SubstepCount(12))
+        .add_systems(
+            Startup,
+            (
+                |mut commands: Commands,
+                 mut meshes: ResMut<Assets<Mesh>>,
+                 mut materials: ResMut<Assets<StandardMaterial>>| {
+                    let robot = spawn_robot(&mut commands, &mut meshes, &mut materials);
+                    commands.entity(robot.torso).insert(RigidBody::Static);
+                    for shoulder in [robot.left_upper_arm, robot.right_upper_arm] {
+                        commands
+                            .entity(shoulder)
+                            .insert(ConstantTorque(Vec3::X * 3.));
+                    }
+                    commands.insert_resource(robot);
+                },
+                |mut bodies: Query<&mut Transform, With<RigidBody>>| {
+                    let turn = Quat::from_rotation_y(PI / 2.);
+                    for mut body in &mut bodies {
+                        body.translation = turn * body.translation;
+                        body.rotation = turn * body.rotation;
+                    }
+                },
+            )
+                .chain(),
+        );
+        app.finish();
+        app.cleanup();
+        for _ in 0..5 {
+            app.update();
+        }
+        let robot = app.world().resource::<RobotEntities>();
+        for arm in [robot.left_upper_arm, robot.right_upper_arm] {
+            let speed = app.world().get::<AngularVelocity>(arm).unwrap().x;
+            assert!(
+                speed > 0.1,
+                "turned shoulder failed to move around world X: {speed}"
+            );
+        }
+    }
 
     #[test]
     fn spawn_matches_reset_and_starts_with_aligned_hinges() {

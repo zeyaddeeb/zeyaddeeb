@@ -6,8 +6,10 @@ WORKDIR /wasm
 COPY packages/wasm/Cargo.toml packages/wasm/Cargo.lock ./
 COPY packages/wasm/.cargo ./.cargo
 COPY packages/wasm/src ./src
-RUN wasm-pack build --target web --out-dir ./build/browser
-RUN wasm-pack build --target nodejs --out-dir ./build/node
+RUN wasm-pack build --target web --out-dir ./build/browser --no-default-features --features lab
+RUN wasm-pack build --target nodejs --out-dir ./build/node --no-default-features --features lab
+RUN wasm-pack build --target web --out-dir ./build/crdt/browser --out-name crdt --no-default-features --features crdt
+RUN wasm-pack build --target nodejs --out-dir ./build/crdt/node --out-name crdt --no-default-features --features crdt
 
 FROM base AS deps
 WORKDIR /app

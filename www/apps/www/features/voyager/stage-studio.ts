@@ -7,13 +7,13 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	PlaneGeometry,
-	PMREMGenerator,
 	Scene,
 	SphereGeometry,
 	type Texture,
 	Vector3,
 	type WebGLRenderer,
 } from "three";
+import { environmentFrom } from "@/lib/three/environment";
 
 interface Panel {
 	at: [number, number, number];
@@ -66,7 +66,7 @@ export interface Studio {
 	dispose(): void;
 }
 
-export function createStudio(renderer: WebGLRenderer): Studio {
+export async function createStudio(renderer: WebGLRenderer): Promise<Studio> {
 	const scene = new Scene();
 	const geometries: BufferGeometry[] = [];
 	const materials: Material[] = [];
@@ -95,10 +95,7 @@ export function createStudio(renderer: WebGLRenderer): Studio {
 		scene.add(mesh);
 	}
 
-	const pmrem = new PMREMGenerator(renderer);
-	const target = pmrem.fromScene(scene, 0.02, 0.1, 80, { size: 256 });
-
-	pmrem.dispose();
+	const target = await environmentFrom(renderer, scene, 0.02, 0.1, 80);
 
 	for (const g of geometries) g.dispose();
 

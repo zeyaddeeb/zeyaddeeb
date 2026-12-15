@@ -3,6 +3,7 @@
 import { LifeArrow } from "@zeyaddeeb/ui";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ReservedText } from "@/components/reserved-text";
 import { neighbors, number } from "@/features/catalog/catalog";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
 import { chapterIndex, chapters, type ScreenId } from "./chapters";
@@ -15,6 +16,8 @@ import { PythonScreen } from "./screens/python";
 import { RustScreen } from "./screens/rust";
 import { SourceScreen } from "./screens/source";
 import "./story.css";
+
+const HINTS = chapters.map((chapter) => chapter.hint);
 
 const NOTES: [string, string][] = [
 	["POST", "A simulation of an Award BIOS counting 8 MB of memory."],
@@ -150,7 +153,7 @@ export function Story() {
 						</div>
 					</section>
 					<p className="screen__caption">
-						<span>{chapter.hint}</span>
+						<ReservedText text={chapter.hint} samples={HINTS} />
 					</p>
 				</div>
 

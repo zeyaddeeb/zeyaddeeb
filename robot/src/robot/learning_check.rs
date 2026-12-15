@@ -123,29 +123,14 @@ fn evaluate_step(
 }
 
 fn app(trainer: Arc<SacAsyncTrainer>, substeps: u32) -> App {
-    let mut app = App::new();
-
-    app.add_plugins((
-        MinimalPlugins,
-        TransformPlugin,
-        AssetPlugin::default(),
-        PhysicsPlugins::default(),
-    ))
-    .add_plugins(super::BallGripPlugin)
-    .init_asset::<Mesh>()
-    .init_asset::<StandardMaterial>()
-    .insert_resource(SharedTrainer {
+    let mut app = super::student::simulation::physics_app(substeps);
+    app.insert_resource(SharedTrainer {
         trainer,
         headless: true,
     })
-    .insert_resource(TimeUpdateStrategy::FixedTimesteps(1))
-    .insert_resource(SubstepCount(substeps))
-    .insert_resource(Gravity(Vec3::new(0.0, -9.81, 0.0)))
     .add_systems(Startup, setup);
-
     app.finish();
     app.cleanup();
-
     app
 }
 
@@ -578,3 +563,5 @@ fn trace_saved_policy_raise_ball() {
         }
     }
 }
+
+mod approach;

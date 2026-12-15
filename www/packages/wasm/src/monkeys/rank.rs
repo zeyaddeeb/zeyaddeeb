@@ -57,7 +57,12 @@ impl Level {
     pub fn count(&self, y: &Line) -> i128 {
         let c = y.key().cost();
         let l = y.width();
-        let extra = self.extra.get(c).and_then(|row| row.get(l)).copied().unwrap_or(0);
+        let extra = self
+            .extra
+            .get(c)
+            .and_then(|row| row.get(l))
+            .copied()
+            .unwrap_or(0);
         let blocked = self.blocked.get(&(y.key(), l)).copied().unwrap_or(0);
         extra - blocked + self.own.get(y).copied().unwrap_or(0)
     }
@@ -116,7 +121,12 @@ impl Index {
             }
             let room = total - used - rest_len;
             let r = core.lines.len() - placed;
-            let keys: Vec<Key> = core.lines.iter().map(Line::key).chain(extra_keys.iter().copied()).collect();
+            let keys: Vec<Key> = core
+                .lines
+                .iter()
+                .map(Line::key)
+                .chain(extra_keys.iter().copied())
+                .collect();
             let p = profile(keys.iter().map(|k| k.cost()));
             if r > 0 {
                 let w = self.counter.arranged(&p, r - 1, room);
@@ -158,7 +168,8 @@ impl Index {
             with.sort_unstable();
             let table = self.counter.table(&with);
             for l in (7 + c)..=*room {
-                *by_key.entry((*k, l)).or_default() += n * self.counter.arranged_in(&table, *r, room - l);
+                *by_key.entry((*k, l)).or_default() +=
+                    n * self.counter.arranged_in(&table, *r, room - l);
             }
         }
         Level {
@@ -254,9 +265,9 @@ impl Index {
             }
         }
         if total < self.lmax {
-            return self.smallest(total + 1).or_else(|| {
-                (total + 2..=self.lmax).find_map(|l| self.smallest(l))
-            });
+            return self
+                .smallest(total + 1)
+                .or_else(|| (total + 2..=self.lmax).find_map(|l| self.smallest(l)));
         }
         None
     }

@@ -26,6 +26,7 @@ const DREAM_INTERVAL: Duration = Duration::from_millis(2500);
 
 pub trait Control {
     fn check(&mut self, stage: &str) -> Result<()>;
+
     fn commit(&mut self, apply: &mut dyn FnMut() -> Result<(u64, u64)>) -> Result<bool>;
 }
 

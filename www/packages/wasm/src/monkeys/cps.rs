@@ -281,7 +281,11 @@ fn has_cycle(group: &[usize], edges: &[(usize, usize)]) -> bool {
     for &(_, b) in edges {
         *indegree.get_mut(&b).expect("member") += 1;
     }
-    let mut ready: Vec<usize> = indegree.iter().filter(|(_, &d)| d == 0).map(|(&v, _)| v).collect();
+    let mut ready: Vec<usize> = indegree
+        .iter()
+        .filter(|(_, &d)| d == 0)
+        .map(|(&v, _)| v)
+        .collect();
     let mut removed = 0;
     while let Some(v) = ready.pop() {
         removed += 1;

@@ -32,7 +32,9 @@ pub fn stream(table: &Table, proof: &Proof) -> Stream {
             let mut prefix = Vec::new();
             let mut block = Vec::new();
             while c.time < start + period {
-                let line = *table.get(c.state, c.read()).expect("proven loops never stop");
+                let line = *table
+                    .get(c.state, c.read())
+                    .expect("proven loops never stop");
                 if line.prints_figure() {
                     let f = (line.print - 1) as u8;
                     if c.time < start {
@@ -59,9 +61,7 @@ pub fn figure(table: &Table, stream: &Stream, k: u64) -> u8 {
                 block[i as usize]
             }
         }
-        Stream::Running => {
-            first_figures(table, k as usize)[k as usize - 1]
-        }
+        Stream::Running => first_figures(table, k as usize)[k as usize - 1],
     }
 }
 
@@ -77,6 +77,7 @@ pub fn rows(max_len: usize, max_rows: u64, limits: &Limits) -> Vec<Row> {
     let all = catalog(max_len);
     let mut out = Vec::new();
     let mut stack: Vec<Line> = Vec::new();
+
     fn rec(
         all: &[Line],
         room: usize,
@@ -119,6 +120,7 @@ pub fn rows(max_len: usize, max_rows: u64, limits: &Limits) -> Vec<Row> {
             }
         }
     }
+
     for len in 8..=max_len {
         rec(&all, len, &mut stack, &mut out, max_rows, limits);
     }

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
 import { useWasm } from "@/lib/hooks/use-wasm";
+import { whenIdle } from "@/lib/when-idle";
 import { type Anchor, BoardScene, type BoardState, type Packet } from "./board";
 import {
 	Capture,
@@ -327,7 +328,7 @@ export function PiLab() {
 		const box = scopeBox.current;
 		const node = root.current;
 
-		if (!capture || !canvas || !box || !node) return;
+		if (!canvas || !box || !node) return;
 
 		const ctx = canvas.getContext("2d");
 
@@ -338,13 +339,6 @@ export function PiLab() {
 		const glow = { link: 0, txd: 0 };
 		const publish = { at: 0, pc: null as number | null };
 		let board: BoardScene | null = null;
-
-		if (boardCanvas.current)
-			try {
-				board = new BoardScene(boardCanvas.current, palette);
-			} catch {
-				board = null;
-			}
 
 		const fit = () => {
 			const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -380,6 +374,17 @@ export function PiLab() {
 		if (boardCanvas.current) watch.observe(boardCanvas.current);
 		fit();
 
+		const cancelStart = whenIdle(() => {
+			if (!boardCanvas.current) return;
+
+			try {
+				board = new BoardScene(boardCanvas.current, palette);
+				fit();
+			} catch {
+				board = null;
+			}
+		});
+
 		let visible = true;
 		const seen = new IntersectionObserver(([entry]) => {
 			visible = entry?.isIntersecting ?? true;
@@ -401,12 +406,13 @@ export function PiLab() {
 		raf = requestAnimationFrame(loop);
 
 		return () => {
+			cancelStart();
 			cancelAnimationFrame(raf);
 			watch.disconnect();
 			seen.disconnect();
 			board?.dispose();
 		};
-	}, [capture]);
+	}, []);
 
 	const changeStep = (next: number) => {
 		if (next === step) return;

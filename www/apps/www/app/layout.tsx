@@ -8,7 +8,6 @@ import "@/components/not-found.css";
 
 import type { Metadata } from "next";
 import { RootLayoutClient } from "@/components/root-layout";
-import { WASMContextProvider } from "@/lib/providers/wasm-provider";
 
 export const metadata: Metadata = {
 	...pageMetadata({
@@ -33,9 +32,7 @@ export default function RootLayout({
 		<html lang="en" className={fontVariables}>
 			<body className="personal-site bg-background text-foreground">
 				<JsonLd data={siteSchema} />
-				<WASMContextProvider>
-					<RootLayoutClient>{children}</RootLayoutClient>
-				</WASMContextProvider>
+				<RootLayoutClient>{children}</RootLayoutClient>
 			</body>
 		</html>
 	);

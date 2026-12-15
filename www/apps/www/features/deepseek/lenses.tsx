@@ -514,7 +514,7 @@ export function Yours({ state, busy, onAsk }: YoursProps) {
 						your model · {distill.teacherParameters.toLocaleString("en-US")}{" "}
 						weights
 					</span>
-					<i style={{ width: percent(distill.teacherAccuracy) }} />
+					<i style={{ transform: `scaleX(${distill.teacherAccuracy})` }} />
 					<b>{percent(distill.teacherAccuracy)}</b>
 				</li>
 				<li data-student>
@@ -522,12 +522,12 @@ export function Yours({ state, busy, onAsk }: YoursProps) {
 						student · {distill.studentParameters.toLocaleString("en-US")}{" "}
 						weights
 					</span>
-					<i style={{ width: percent(distill.studentAccuracy) }} />
+					<i style={{ transform: `scaleX(${distill.studentAccuracy})` }} />
 					<b>{percent(distill.studentAccuracy)}</b>
 				</li>
 				<li data-agreement>
 					<span>same answer as the teacher</span>
-					<i style={{ width: percent(distill.agreement) }} />
+					<i style={{ transform: `scaleX(${distill.agreement})` }} />
 					<b>{percent(distill.agreement)}</b>
 				</li>
 			</ul>

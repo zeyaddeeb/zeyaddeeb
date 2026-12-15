@@ -119,6 +119,7 @@ impl Config {
             self.decoder_top
         }
     }
+
     pub fn engram_buckets(&self) -> usize {
         self.engram_primes.iter().sum()
     }

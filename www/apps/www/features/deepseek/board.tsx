@@ -63,12 +63,9 @@ export function Bet({ probe, model, selected, marked }: BetProps) {
 	const rank = focus.distribution.filter((value) => value > read).length + 1;
 	const firstNumber = model.vocabulary.findIndex((word) => /^\d+$/.test(word));
 
-	const flag = (id: number) => {
-		const p = focus.distribution[id] ?? 0;
-
+	const flag = (id: number, height = focus.distribution[id] ?? 0) => {
 		return {
-			left: `${clamp(((id + 0.5) / Math.max(size, 1)) * 100, 5, 95)}%`,
-			bottom: `${p * 100}%`,
+			transform: `translate(${clamp(((id + 0.5) / Math.max(size, 1)) * 100, 5, 95)}%, ${-height * 100}%)`,
 		} as CSSProperties;
 	};
 
@@ -137,7 +134,11 @@ export function Bet({ probe, model, selected, marked }: BetProps) {
 							data-on={scrub.index === id}
 							data-hit={id === expectedId}
 						>
-							<i style={{ height: `${Math.max(0.9, probability * 100)}%` }} />
+							<i
+								style={{
+									transform: `scaleY(${Math.max(0.009, probability)})`,
+								}}
+							/>
 						</span>
 					))}
 				</div>
@@ -148,7 +149,9 @@ export function Bet({ probe, model, selected, marked }: BetProps) {
 						style={flag(leaderId)}
 						aria-hidden="true"
 					>
-						<b>{model.vocabulary[leaderId]}</b> {percent(peak)}
+						<span className="ds-bet-tag">
+							<b>{model.vocabulary[leaderId]}</b> {percent(peak)}
+						</span>
 					</span>
 				) : null}
 				{expectedId >= 0 && expectedId !== leaderId ? (
@@ -156,14 +159,12 @@ export function Bet({ probe, model, selected, marked }: BetProps) {
 						className="ds-bet-flag"
 						data-kind="truth"
 						data-lift={crowded}
-						style={
-							crowded
-								? { ...flag(expectedId), bottom: `${peak * 100}%` }
-								: flag(expectedId)
-						}
+						style={flag(expectedId, crowded ? peak : truthP)}
 						aria-hidden="true"
 					>
-						<b>{model.vocabulary[expectedId]}</b> {percent(truthP)}
+						<span className="ds-bet-tag">
+							<b>{model.vocabulary[expectedId]}</b> {percent(truthP)}
+						</span>
 					</span>
 				) : null}
 			</div>

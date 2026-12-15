@@ -28,6 +28,7 @@
     "generate:pi-model": "node --max-old-space-size=8192 scripts/pi-model.mjs && biome format --write features/pi/board-model.ts",
     "generate:pi": "cd ../../../pi && cargo run --release -- export && cd ../www/apps/www && biome format --write features/pi/guest-data.ts",
     "generate:monkeys": "cd ../../../monkeys && cargo run --release -- export --max 53 && cargo run --release -- far && cd ../www/apps/www && biome format --write features/monkeys/census-data.ts features/monkeys/far-data.ts",
+    "generate:hall": "bun scripts/hall-deal.ts && biome format --write features/reward/hall/deal-data.ts",
     "generate:threads": "bun scripts/threads-build.ts && biome format --write features/threads/cloth-data.ts",
     "generate:cups-forge": "cd ../../../deepseek && cargo run --release --features accelerate --bin cups -- forge --count 20 --swaps 6 && cd ../www/apps/www && biome format --write features/cups/forge-data.ts"
   },

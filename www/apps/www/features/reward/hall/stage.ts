@@ -12,7 +12,7 @@ import {
 	spansOf,
 	startOf,
 } from "./beats";
-import { EVERY, HOME, slide, way } from "./boards";
+import { EVERY, HOME, slide } from "./boards";
 import { dealt, ROOMS, STUCK } from "./deal";
 import {
 	blank,
@@ -62,12 +62,14 @@ export class Stage {
 	private yellow: Rgb = [226, 163, 58];
 	private red: Rgb = [185, 68, 46];
 	private hall = dealt();
-	private ways: number[][];
 	private shown: Uint8Array[];
 	private bases: (Uint8Array | null)[];
 	private steps: Int16Array;
 	private stacks: number[];
 	private face = blank(HOME);
+	private layer = document.createElement("canvas");
+	private ground = this.layer.getContext("2d");
+	private drawn: string[] = [];
 	private u = 0;
 	private dpr = 1;
 	private sheet: Sheet;
@@ -88,7 +90,6 @@ export class Stage {
 		this.ctx = canvas.getContext("2d");
 		this.ink = inkOf(canvas);
 		this.listener = listener;
-		this.ways = rooms.map((room) => way(room.sound));
 		this.shown = rooms.map((room) => Uint8Array.from(room.dealt));
 		this.bases = rooms.map(() => null);
 		this.steps = new Int16Array(ROOMS);
@@ -114,6 +115,9 @@ export class Stage {
 		this.paper = rgbOf(this.ink.paper);
 		this.yellow = rgbOf(this.ink.yellow);
 		this.red = rgbOf(this.ink.red);
+		this.layer.width = this.canvas.width;
+		this.layer.height = this.canvas.height;
+		this.drawn = [];
 		this.render();
 	}
 
@@ -215,7 +219,7 @@ export class Stage {
 	}
 
 	private pose(index: number, base: Uint8Array, steps: number) {
-		const moves = this.ways[index] ?? [];
+		const moves = this.hall.rooms[index]?.way ?? [];
 		const cells = this.shown[index] ?? HOME;
 		const done = Math.min(moves.length, Math.max(0, Math.floor(steps)));
 		let at = this.steps[index] ?? 0;
@@ -296,6 +300,44 @@ export class Stage {
 		else this.strand(index);
 
 		return this.face;
+	}
+
+	private boards() {
+		const { ground, u, dpr } = this;
+
+		if (!ground) return;
+
+		const snap = (value: number) => Math.round(value * dpr) / dpr;
+
+		ground.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+		for (let room = 0; room < ROOMS; room++) {
+			const face = this.show(room);
+			const look = [
+				this.steps[room],
+				face.to,
+				face.frac,
+				face.swap,
+				face.color,
+				face.strength,
+				face.rim,
+				face.edge,
+				face.cells === HOME,
+				this.sheet.sound,
+			].join();
+
+			if (look === this.drawn[room]) continue;
+
+			const [col, row] = seat(room);
+			const x = (HALL.x + col) * u;
+			const y = (HALL.y + row) * u;
+			const left = snap(x);
+			const top = snap(y);
+
+			this.drawn[room] = look;
+			ground.clearRect(left, top, snap(x + u) - left, snap(y + u) - top);
+			board(ground, dpr, x, y, u, face);
+		}
 	}
 
 	private threads(ctx: CanvasRenderingContext2D, reach: number, dim: number) {
@@ -405,18 +447,15 @@ export class Stage {
 		tag(ctx, u, ink, "BACK DOOR", LOCK.x + LOCK.side, 30.6, "right");
 		tag(ctx, u, ink, "ANSWERS?", BLOCK.x, BLOCK.y - 0.8, "left");
 
-		for (let room = 0; room < ROOMS; room++) {
-			const [col, row] = seat(room);
-
-			board(
-				ctx,
-				dpr,
-				(HALL.x + col) * u,
-				(HALL.y + row) * u,
-				u,
-				this.show(room),
-			);
-		}
+		this.boards();
+		ctx.globalAlpha = 1;
+		ctx.drawImage(
+			this.layer,
+			0,
+			0,
+			this.layer.width / dpr,
+			this.layer.height / dpr,
+		);
 
 		if (reach > 0) this.threads(ctx, reach, 1 - 0.6 * halt);
 

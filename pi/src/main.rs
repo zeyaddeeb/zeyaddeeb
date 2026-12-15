@@ -1,11 +1,11 @@
 use anyhow::{bail, Context, Result};
 use pi::{disasm_check, export, fuzz, guest};
+use std::path::PathBuf;
 use zeyaddeeb_wasm::pi::clock;
-use zeyaddeeb_wasm::pi::disasm::disassemble;
 use zeyaddeeb_wasm::pi::decode::decode;
+use zeyaddeeb_wasm::pi::disasm::disassemble;
 use zeyaddeeb_wasm::pi::machine::Machine;
 use zeyaddeeb_wasm::pi::trace::{FRAME_STRIDE, PIN_STRIDE};
-use std::path::PathBuf;
 
 struct Args {
     command: String,
@@ -17,7 +17,9 @@ struct Args {
 
 fn args() -> Result<Args> {
     let mut it = std::env::args().skip(1);
-    let command = it.next().context("usage: pi <disasm> [--seed N] [--count N]")?;
+    let command = it
+        .next()
+        .context("usage: pi <disasm> [--seed N] [--count N]")?;
     let mut out = Args {
         command,
         seed: 1,
@@ -175,7 +177,10 @@ fn main() -> Result<()> {
         "fuzz" => fuzz_native(&a),
         "fuzz-worker" => fuzz::worker(),
         "run" => run_guest(&a),
-        "export" => export::run(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../www/apps/www/features/pi/guest-data.ts")),
+        "export" => export::run(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../www/apps/www/features/pi/guest-data.ts"),
+        ),
         other => bail!("unknown command {other}"),
     }
 }

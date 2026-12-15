@@ -35,6 +35,7 @@ RUN gzip -9 -k /out/web/robot_wasm_bg.wasm /out/web/robot_wasm.js
 RUN sed "s/__BUILD__/$(cat /out/web/robot_wasm_bg.wasm /out/web/robot_wasm.js | sha256sum | cut -c1-16)/g" web/index.html > /out/web/index.html
 RUN cp -r assets /out/web/assets
 
+COPY experiments/student/student.json ./experiments/student/student.json
 RUN cargo build --locked --release --bin ws-server
 RUN cp target/release/ws-server /out/ws-server
 

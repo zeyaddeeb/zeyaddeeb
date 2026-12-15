@@ -379,9 +379,10 @@ export function GridMap({
 								<rect
 									className="cc-site-fill"
 									x={-inner / 2}
-									y={inner / 2 - inner * fill}
+									y={-inner / 2}
 									width={inner}
-									height={inner * fill}
+									height={inner}
+									style={{ transform: `scaleY(${fill})` }}
 								/>
 							</g>
 						);
