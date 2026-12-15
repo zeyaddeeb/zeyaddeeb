@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.19.2] - 2026-12-15
+
+### Bug Fixes
+
+- Websocket cleanup
+
 ## [www-v0.19.1] - 2026-12-15
 
 ### Bug Fixes
