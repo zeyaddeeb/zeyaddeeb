@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.11.1] - 2026-12-15
+
+### Bug Fixes
+
+- Improve robot training
+
 ## [crispr-research-v0.11.0] - 2026-12-13
 
 ### Dependency Updates

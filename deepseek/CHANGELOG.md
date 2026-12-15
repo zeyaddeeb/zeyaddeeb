@@ -1,5 +1,11 @@
 # Changelog
 
+## [deepseek-v0.9.1] - 2026-12-15
+
+### Bug Fixes
+
+- Improve robot training
+
 ## [deepseek-v0.9.0] - 2026-12-13
 
 ### Dependency Updates

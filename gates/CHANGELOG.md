@@ -1,5 +1,11 @@
 # Changelog
 
+## [gates-v0.6.1] - 2026-12-15
+
+### Bug Fixes
+
+- Improve robot training
+
 ## [gates-v0.6.0] - 2026-12-13
 
 ### Dependency Updates

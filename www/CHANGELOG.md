@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.19.1] - 2026-12-15
+
+### Bug Fixes
+
+- Improve robot training
+
 ## [www-v0.19.0] - 2026-12-14
 
 ### Features

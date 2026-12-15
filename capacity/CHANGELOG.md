@@ -1,5 +1,11 @@
 # Changelog
 
+## [capacity-v0.10.1] - 2026-12-15
+
+### Bug Fixes
+
+- Improve robot training
+
 ## [capacity-v0.10.0] - 2026-12-13
 
 ### Dependency Updates
