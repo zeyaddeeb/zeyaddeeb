@@ -257,10 +257,32 @@ export function useCrdt(
 			};
 		}
 
+		function closeForCache() {
+			if (timerRef.current) clearTimeout(timerRef.current);
+
+			const ws = wsRef.current;
+
+			wsRef.current = null;
+			ws?.close();
+		}
+
+		function reopenFromCache(event: PageTransitionEvent) {
+			if (!event.persisted) return;
+
+			retryRef.current = 0;
+			setPeers(null);
+			setCursors([]);
+			openSocket();
+		}
+
+		window.addEventListener("pagehide", closeForCache);
+		window.addEventListener("pageshow", reopenFromCache);
 		openSocket();
 
 		return () => {
 			mountedRef.current = false;
+			window.removeEventListener("pagehide", closeForCache);
+			window.removeEventListener("pageshow", reopenFromCache);
 
 			if (timerRef.current) clearTimeout(timerRef.current);
 
