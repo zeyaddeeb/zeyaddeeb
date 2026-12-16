@@ -45,6 +45,7 @@ describe("experiment listing", () => {
 			"deepseek",
 			"any-semblance",
 			"show-your-work",
+			"everything-at-once",
 		]);
 
 		expect(ids({ search: "sound", sort: "oldest" })).toEqual([

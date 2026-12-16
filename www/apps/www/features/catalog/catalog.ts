@@ -49,6 +49,21 @@ export interface Experiment {
 
 export const experiments: Experiment[] = [
 	{
+		id: "everything-at-once",
+		number: 35,
+		title: "Everything at Once",
+		line: "A quantum room frozen in place, every moment of it happening at once, until you pick a candle, a pendulum, a spinning top or a stone as your clock and drag it to set the rest moving; then let Penrose’s gravity keep a single now.",
+		stack: [
+			"TypeScript",
+			"Canvas",
+			"Wheeler–DeWitt",
+			"Page–Wootters",
+			"Diósi–Penrose",
+		],
+		href: "/experiments/everything-at-once",
+		topics: ["math", "graphics"],
+	},
+	{
 		id: "seconds-per-division",
 		number: 34,
 		title: "Seconds per Division",
