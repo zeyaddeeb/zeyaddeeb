@@ -1,5 +1,11 @@
 # Changelog
 
+## [voice-v0.11.0] - 2026-12-17
+
+### Features
+
+- Adding understudy
+
 ## [voice-v0.10.1] - 2026-12-15
 
 ### Bug Fixes
