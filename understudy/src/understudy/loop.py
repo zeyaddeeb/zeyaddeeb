@@ -131,7 +131,9 @@ class Loop:
             item = schedule[attempt]
             attempt += 1
             try:
-                proposal, reason = draft(self.local, item, model)
+                proposal, reason = draft(
+                    self.local, item, model, created_at=self.now()
+                )
             except httpx.HTTPError as error:
                 proposal, reason = None, f"the server failed: {error}"
             if proposal is None:

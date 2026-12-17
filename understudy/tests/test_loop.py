@@ -5,7 +5,7 @@ import json
 import stat
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ from understudy.site import (
 )
 
 TOKEN = "us_" + "a" * 43
-NOON = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+NOON = datetime(2026, 12, 16, 12, 0).astimezone()
 
 
 def proposal(
@@ -410,6 +410,9 @@ def test_sync_drafts_posts_and_reports(
     assert report["training"].startswith("waiting for more")
     assert len(site.items) == 6
     assert all(i.posted for i in loop.inbox.items().values())
+    assert {i.proposal.created_at for i in loop.inbox.items().values()} == {
+        NOON
+    }
     assert site.status is not None
     assert site.status["totals"] == {
         "proposed": 6,

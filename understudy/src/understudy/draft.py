@@ -293,7 +293,10 @@ def scene(client: httpx.Client, item: Plan) -> dict[str, str] | None:
 
 
 def draft(
-    client: httpx.Client, item: Plan, model: str
+    client: httpx.Client,
+    item: Plan,
+    model: str,
+    created_at: datetime | None = None,
 ) -> tuple[Proposal | None, str]:
     found = scene(client, item)
     if found is None:
@@ -339,7 +342,7 @@ def draft(
             tools=tools,
             draft=action,
             model=model,
-            created_at=datetime.now(UTC),
+            created_at=created_at or datetime.now(UTC),
         ),
         "",
     )
