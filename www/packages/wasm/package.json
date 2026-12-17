@@ -12,7 +12,7 @@
     "build:crdt:node": "wasm-pack build --target nodejs --out-dir ./build/crdt/node --out-name crdt --no-default-features --features crdt"
   },
   "dependencies": {
-    "wasm-pack": "0.15.1"
+    "wasm-pack": "0.15.2"
   },
   "files": [
     "build"

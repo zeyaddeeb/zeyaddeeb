@@ -41,25 +41,15 @@ jobs:
           find "$tmp" -name "git-cliff" -type f -exec install -m755 {} /usr/local/bin/git-cliff \;
           rm -rf "$tmp"
 
-      - name: Detect affected services
-        id: affected
+      - name: List services
+        id: services
         run: |
           PATHS=$(yq -o=json '.projects | del(.root)' .moon/workspace.yml | jq -c .)
+          SERVICES=$(echo "$PATHS" | jq -c 'keys')
+
           echo "paths=$PATHS" >> $GITHUB_OUTPUT
-
-          if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
-            SERVICES=$(echo "$PATHS" | jq -c 'keys')
-          else
-            DIFF=$(git diff --name-only ${{ github.event.before }}...${{ github.sha }})
-            SERVICES=$(echo "$DIFF" | jq -Rsc --argjson paths "$PATHS" '
-              split("\n") | map(select(length > 0)) as $files
-              | $paths | to_entries
-              | map(select(.value as $path | $files | any(startswith($path + "/"))) | .key)
-              | sort')
-          fi
-
           echo "services=$SERVICES" >> $GITHUB_OUTPUT
-          echo "Affected services: $SERVICES"
+          echo "Services: $SERVICES"
 
       - name: Configure git
         run: |
@@ -69,8 +59,8 @@ jobs:
       - name: Bump versions and generate changelogs
         id: bump
         run: |
-          SERVICES='${{ steps.affected.outputs.services }}'
-          PATHS='${{ steps.affected.outputs.paths }}'
+          SERVICES='${{ steps.services.outputs.services }}'
+          PATHS='${{ steps.services.outputs.paths }}'
           BUMPED_SERVICES="[]"
 
           for SERVICE in $(echo "$SERVICES" | jq -r '.[]'); do

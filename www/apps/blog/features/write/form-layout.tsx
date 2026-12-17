@@ -20,9 +20,9 @@ export function PageHeader({ title, user, actions }: PageHeaderProps) {
 	};
 
 	return (
-		<div className="flex justify-between items-center mb-8">
+		<div className="flex flex-wrap justify-between items-center gap-x-8 gap-y-3 mb-8">
 			<h1 className="text-3xl font-bold">{title}</h1>
-			<div className="flex items-center gap-4">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-1">
 				{actions}
 				<span className="text-neutral-400 text-sm">
 					Signed in as {user.name}

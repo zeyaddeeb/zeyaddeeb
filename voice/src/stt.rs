@@ -4,7 +4,7 @@ use anyhow::{anyhow, Context};
 use candle_core::{DType, Device, IndexOp, Tensor};
 use candle_nn::VarBuilder;
 use candle_transformers::models::whisper::{self, audio::pcm_to_mel, model::Whisper, Config};
-use tokenizers::Tokenizer;
+use tokenizers::{DecodeOptions, Tokenizer};
 
 use crate::{audio, mel};
 
@@ -29,7 +29,7 @@ impl Listener {
     pub fn load(dir: &Path) -> anyhow::Result<Self> {
         let config: Config = serde_json::from_slice(&std::fs::read(dir.join("config.json"))?)
             .context("whisper config.json is not readable")?;
-        let tokenizer = Tokenizer::from_file(dir.join("tokenizer.json"))
+        let tokenizer = tokenizers::from_file(dir.join("tokenizer.json"))
             .map_err(|error| anyhow!("whisper tokenizer.json is not readable: {error}"))?;
         let weights = unsafe {
             VarBuilder::from_mmaped_safetensors(
@@ -70,7 +70,7 @@ impl Listener {
         let tokens = self.decode(&mut model, &spectrogram, budget)?;
 
         self.tokenizer
-            .decode(&tokens, true)
+            .decode(&tokens, &DecodeOptions::default())
             .map(|text| text.trim().to_string())
             .map_err(|error| anyhow!("whisper tokens did not decode: {error}"))
     }

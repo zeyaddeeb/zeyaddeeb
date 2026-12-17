@@ -1,0 +1,45 @@
+[project]
+name = "understudy"
+version = "0.1.0"
+description = "A personal model that learns its owner's voice from their edits."
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6,<4",
+    "mlx-lm",
+    "numpy>=2.5.5",
+    "protobuf>=7.37.0",
+    "pydantic>=2.12,<3",
+    "safetensors>=0.8.0",
+    "sentencepiece>=0.2.3",
+    "starlette>=1.10.0,<2",
+    "torch>=2.15.0",
+    "transformers>=5.27.1",
+    "uvicorn>=0.58.0,<1",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.1,<10", "ruff>=0.17,<1"]
+
+[project.scripts]
+understudy = "understudy.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 79
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL"]
+ignore = ["PLR2004", "PLR0913"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-q"
+
+[tool.uv.sources]
+mlx-lm = { git = "https://github.com/jundot/mlx-lm", rev = "7b35ab57159442082a64f0a8282ea61b4940cd17" }

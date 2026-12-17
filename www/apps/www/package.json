@@ -34,8 +34,9 @@
   },
   "dependencies": {
     "@chenglou/pretext": "^1.0.0",
-    "@rerun-io/web-viewer": "0.46.1",
+    "@rerun-io/web-viewer": "0.47.0",
     "@zeyaddeeb/ui": "workspace:*",
+    "@zeyaddeeb/understudy": "workspace:*",
     "@zeyaddeeb/wasm": "workspace:*",
     "framer-motion": "catalog:",
     "next": "catalog:",

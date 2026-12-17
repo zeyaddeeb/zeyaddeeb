@@ -1,0 +1,16 @@
+language: "python"
+stack: "backend"
+
+tasks:
+  fetch:
+    script: "PYTHONPATH=src uv run python -m understudy.cli fetch"
+    options:
+      cache: false
+  roundtrip:
+    script: "PYTHONPATH=src uv run python -m understudy.cli roundtrip"
+    options:
+      cache: false
+  test:
+    script: "PYTHONPATH=src uv run pytest"
+  lint:
+    script: "uv run ruff check . && uv run ruff format --check ."

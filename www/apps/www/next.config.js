@@ -14,7 +14,11 @@ const nextConfig = {
 			],
 		});
 	},
-	transpilePackages: ["@zeyaddeeb/ui", "@zeyaddeeb/wasm"],
+	transpilePackages: [
+		"@zeyaddeeb/ui",
+		"@zeyaddeeb/understudy",
+		"@zeyaddeeb/wasm",
+	],
 	agentRules: false,
 	async rewrites() {
 		return process.env.NODE_ENV === "development"

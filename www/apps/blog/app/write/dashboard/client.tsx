@@ -40,6 +40,12 @@ export function DashboardClient({
 					>
 						New Collection Item
 					</Link>
+					<Link
+						href="/write/understudy"
+						className="px-4 py-2 border border-neutral-700 rounded-lg hover:bg-neutral-900 transition-colors"
+					>
+						Understudy
+					</Link>
 				</div>
 
 				<div className="flex gap-1 mb-6 border-b border-neutral-800">

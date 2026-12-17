@@ -14,14 +14,8 @@ import {
 	GRID_SIZES,
 } from "@zeyaddeeb/db/collection-options";
 import { z } from "zod";
-import { getSession, isAdmin } from "@/lib/session";
-import {
-	fail,
-	firstIssue,
-	isUniqueViolation,
-	ok,
-	type WriteResult,
-} from "./result";
+import { asAdmin } from "./admin";
+import { fail, firstIssue, ok, type WriteResult } from "./result";
 
 const postSchema = z.object({
 	title: z.string().min(1, "Title is required"),
@@ -79,31 +73,6 @@ export type AdminCollectionRow = Pick<
 	CollectionItem,
 	keyof typeof adminCollectionColumns
 >;
-
-async function asAdmin<T>(
-	failure: string,
-	run: (adminId: string) => Promise<WriteResult<T>>,
-	duplicate?: string,
-): Promise<WriteResult<T>> {
-	if (!process.env.ADMIN_ID) return fail("Server misconfigured");
-
-	const session = await getSession();
-
-	if (!session?.user) return fail("Unauthorized: Please sign in");
-
-	if (!isAdmin(session.user))
-		return fail("Forbidden: Only the admin can write");
-
-	try {
-		return await run(session.user.id);
-	} catch (error) {
-		console.error(`${failure}:`, error);
-
-		if (duplicate && isUniqueViolation(error)) return fail(duplicate);
-
-		return fail(failure);
-	}
-}
 
 const DUPLICATE_POST = "A post with this slug already exists";
 const DUPLICATE_ITEM = "A collection item with this slug already exists";

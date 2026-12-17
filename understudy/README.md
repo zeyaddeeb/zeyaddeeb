@@ -1,0 +1,321 @@
+# Understudy
+
+A model that learns to answer like its owner: chat, code, and replies to
+messages, trained on the owner's own approvals and edits. One process on
+magenta holds the base model once, serves it over an OpenAI-compatible
+API, and trains the next LoRA adapter against the same weights in the
+gaps between requests. A candidate replaces the served adapter only
+after it passes a gate.
+
+The model is `Qwen/Qwen4-35B-A3B`, quantized to 4 bits for MLX (see
+Qwen4 below). `Qwen/Qwen3.5-4B` appears only as the small model for fast
+tests and in the original llama.cpp round trip.
+
+## Serve
+
+```sh
+uv sync
+export PYTHONPATH=src
+uv run python -m understudy.cli serve --model <mlx or hf model dir> --model-id twin
+```
+
+- `POST /v1/chat/completions`: streaming and non-streaming, OpenAI
+  shape. Reasoning comes back in `reasoning_content`, the answer in
+  `content`. `reasoning_effort: "none"` or
+  `chat_template_kwargs.enable_thinking: false` turns thinking off.
+  `reasoning_effort` maps onto the efforts the chat template knows
+  (Qwen4: `low`, `high`, `xhigh`, off).
+- Tools: `tools` with `tool_choice` `auto` (the default) or `none`.
+  Calls come back as OpenAI `tool_calls`, streamed one complete call
+  per chunk, with `finish_reason: "tool_calls"`; arguments are converted
+  to the types the tool's JSON schema declares. A call the model writes
+  but that does not parse is returned as plain text. Assistant
+  `tool_calls`, `tool` results and `reasoning_content` in the history go
+  back through the chat template. A model whose template has no tool
+  format answers 400, and so do `tool_choice: "required"`, a named tool,
+  logprobs and `n > 1`.
+- `GET /v1/models`, `GET /health`.
+- Binds to `127.0.0.1` by default. Any other host needs
+  `--api-key-file`; the Mesh-LLM `openai-endpoint` plugin sends no key,
+  so on magenta the server stays on loopback and the mesh is the
+  only way in.
+- One worker thread owns the model. Requests run one at a time in
+  arrival order; a full queue (`--max-waiting`) answers 429. Training
+  takes one step only when no request is waiting, so chat stays up while
+  a run is in progress.
+
+### Prompt cache
+
+An agent sends the whole conversation every turn, so without a cache
+each turn reads everything again. After each reply the server keeps the
+model state for the prompt plus everything it generated, keyed by
+tokens, and the next request starts from the longest kept prefix of its
+own prompt. `usage.prompt_tokens_details.cached_tokens` says how much
+was reused.
+
+- The served adapter owns the cache: a promotion or rollback empties it,
+  and training does not touch it.
+- DeltaNet layers keep a running state that cannot be cut back to an
+  earlier token, so only an exact prefix is reused. When a client sends
+  the previous reply back differently from how it was generated (most
+  OpenAI clients drop `reasoning_content`), the kept reply no longer
+  matches. So when a prompt brings more than 512 new tokens, the state at
+  the end of the prompt is kept as well, and such a client re-reads at
+  most one turn plus 512 tokens, never the whole conversation.
+- `--cache-gb` caps it (8 by default), least recently used first, at
+  most 64 entries.
+
+## Train
+
+`ctl` talks to the running server over a Unix socket in the state folder
+(mode 0600 in a 0700 folder):
+
+```sh
+uv run python -m understudy.cli ctl train --data path/to/day --iters 200
+uv run python -m understudy.cli ctl status
+uv run python -m understudy.cli ctl cancel
+uv run python -m understudy.cli ctl rollback
+```
+
+A data folder holds JSON Lines files:
+
+- `train.jsonl` and `valid.jsonl`: what to learn. A row is
+  `{"messages": [...]}` ending in the assistant turn to learn,
+  `{"prompt": ..., "completion": ...}`, or `{"text": ...}`. Only the last
+  assistant turn carries loss; the prompt is rendered with the model's
+  chat template and checked to be a token prefix of the full chat.
+  Messages take the same shape as the API's, so an agent session
+  trains as it was served: a row may carry `tools`, assistant
+  `tool_calls` and `tool` results, and a last turn that calls a tool
+  trains the call.
+- `general.jsonl`: held-out rows with a `kind` (`code`, `chat`, `prose`,
+  ...), never trained on, used to measure what the adapter breaks.
+- `replay.jsonl` (optional): the model's own answers to unrelated
+  prompts, mixed into training so the adapter learns the new thing
+  without forgetting everything else. They make up `--replay-share` of
+  the training rows (0.4 by default), repeated or sampled with the run's
+  seed to get there.
+
+The gate, in `gate.py`: the candidate must beat the serving adapter's
+validation loss by more than `--min-gain`, and on every kind in
+`general.jsonl` its loss may rise at most `--max-drift` nats per token
+(0.05) over the base model, or that kind's `--drift-budget`. A candidate that passes is saved, served and
+recorded; one that fails is saved and recorded but not served.
+
+Drift is the loss on the base model's own answers, so it measures how
+far an adapter moves the model, not whether the move is good. Code and
+tool calls should not move. Everyday chat is where the owner's voice is
+supposed to move it, so give that kind its own limit with
+`--drift-budget chat=0.5` (repeatable; it overrides `--max-drift` for
+that kind). Keep the chat kind all the same: collapse moves it by whole
+nats per token. In the Qwen4 smoke the collapsed run raised chat 1.44
+and prose 2.62 nats while code and tool calls did not move at all, so a
+gate on code and tools alone would have served it.
+`rollback` walks back through the promotions to the base model.
+
+State lives in `runs/state` by default: `adapters/<id>/` (safetensors
+plus `meta.json`), a `current` pointer, and `log.jsonl` with every
+training start, result, promotion and rollback.
+
+### Crashes
+
+Everything that is served is on disk first: adapter weights, `meta.json`
+and the `current` pointer are written to a temporary name, flushed with
+`F_FULLFSYNC`, and renamed into place, and each log line is flushed
+before the call returns. A restart serves exactly what was served.
+
+A run in progress writes a checkpoint to `training/` every
+`--checkpoint-every` steps (25 by default), when training ends and the
+evaluation starts, and when the server shuts down cleanly: the adapter,
+Adam's moments, the step, the losses and a SHA-256 of the data folder.
+`run.json` is written last and names the files it needs, so a crash
+mid-write leaves the previous checkpoint whole. On start the server
+resumes the run from there, with the batch order fast-forwarded to the
+same step, and loses at most `--checkpoint-every` steps. It refuses to
+resume, records `resume_failed` and keeps serving if the data folder
+changed since, or if the run has stopped the process three times without
+reaching a new checkpoint, so a run that crashes the server cannot keep
+launchd restarting it. Finishing, cancelling or a failed step removes the
+checkpoint.
+
+Checked on the 4B: `kill -9` at step 21 of 40, restart, resumed at step
+20, finished, passed the gate and was promoted. A checkpoint is 183 MB
+(61 MB adapter, 122 MB optimizer state); only the newest is kept.
+
+## Review loop
+
+The owner reviews on the site; magenta does everything else. Nothing
+calls magenta: it pulls from the site over HTTPS with a device token.
+
+```sh
+uv run understudy link --site https://<site>/blog
+uv run understudy sync --state <server state> --server http://127.0.0.1:1234
+```
+
+`link` asks for the token the review page shows once under Machines,
+checks it against the site and saves it to
+`~/.config/understudy/link.json` (0600). The site keeps only its
+SHA-256 and can revoke it. The site must be `https` unless it is local.
+
+One `sync` does this, in order:
+
+1. Collect the decisions made on the review page, append them to
+   `corpus/items.jsonl` in the server state (append-only, flushed, 0600),
+   and acknowledge them. The site then deletes their private text and
+   keeps only the items switched to public.
+2. Train, at most once a day, from `--train-hour` (2 by default, local
+   time), and the first time enough items exist. Rows are the final
+   versions of approved and edited items. Denials are kept, with their
+   notes, but not trained on. Approvals are capped at `max(8, 2 x
+   edits)`, since edits carry the signal. One in six is held out by id
+   hash, at least one. Each run starts from the base on the whole
+   history, for two passes over the mix (400 steps at most) at lr 1e-5,
+   with replay 0.4 and rows up to 4096 tokens. The drift anchors
+   (`general.jsonl`, `replay.jsonl`) are the base model's own answers to
+   the prompts in `probes.py`. They are made once, while the base is
+   served, and kept in `corpus/anchors`.
+3. Draft, unless a run is in progress: a day's batch of `--per-day` (5)
+   items with the kinds mixed, and at most `--pending-cap` (10) waiting
+   on the site. The model invents a situation (a message, a request, a
+   repository task), then answers it. Task items carry six tools and stop
+   at the first step, since tool results would come later. A draft that
+   is not valid JSON or calls a tool wrongly is logged and skipped. A day
+   gets at most twice its batch in attempts.
+4. Post the public numbers: totals, verdicts and mean edit distance per
+   day, and every gated run.
+
+Days begin at the training hour, so the night's run comes before the
+next batch is drafted. On magenta, `python3 scripts/magenta.py sync` in
+infrastructure installs `sync` as a launchd job every five minutes.
+
+End to end on the M5 Max, 2026-12-16, against a local copy of the site:
+Qwen4 drafted 5 items in 49 s with none rejected. The first run, on 7
+items with 2 held out, took 40 steps (then the floor) in 352 s, at 22
+tok/s and a 49.7 GB peak with 4096-token rows. The gate held it back:
+valid loss 0.853 against the base's 0.680, with train loss at 0.20, so
+it overfit. Drift was chat -0.03, code -0.28, prose -0.04, tools -0.47.
+Runs have been two passes since.
+
+## Smoke
+
+```sh
+uv run python -m understudy.cli smoke --model <model dir>
+```
+
+Starts a real server and drives it end to end. It probes chat, code and
+a tool call, builds two data folders from the seeded "harbor log" corpus
+and the model's own answers (code, chat, prose, and tool calls with
+`tools` attached, so the gate also guards tool use), trains once at a
+learning rate known to break the model and once at the defaults, then
+rolls back. It writes `runs/smoke-<time>/report.json`.
+
+On the M5 Max with `Qwen/Qwen3.5-4B` in bf16, 2026-12-16:
+
+| | |
+| --- | --- |
+| Start to first answer | 2 s |
+| Decode | 34 to 45 tokens/s (lower once the laptop is hot) |
+| First token, idle | 0.1 to 0.2 s |
+| First token while training | 0.6 to 2.8 s (one training step) |
+| Training | 34 to 86 tokens/s, peak 10.9 GB with the served model |
+| Swap to a new adapter, rollback | no reload; rollback 5 ms |
+
+What it taught:
+
+- At learning rate 1e-4 (the mlx-lm habit with LoRA scale 20), 100
+  steps of one style collapse the model: it writes a harbor log for a
+  code question, and held-out code, chat and prose loss rise 8 to 12
+  nats per token. 13% replay does not save it. The gate blocks it and
+  serving stays on the base.
+- At 1e-5 the adapter learns the style better (validation loss 0.26
+  against 3.31 for the base, 0.58 to 1.54 at 1e-4) and general loss
+  does not rise. At 3e-5 it rises 0.18 to 0.25 nats and fails the gate.
+  1e-5 is the default.
+- After promotion, "Write the harbor log for day 2042" comes back in the
+  learned voice while code and chat answers keep their shape.
+- With gradient checkpointing on the decoder layers, training peaks at
+  10.9 GB, served model included. The Stage 0 round trip, which trained
+  without it through mlx-lm's own trainer, peaked at 51 GB on the same
+  model.
+
+## Qwen4
+
+```sh
+uv run python -m understudy.cli convert
+```
+
+Downloads `Qwen/Qwen4-35B-A3B` at the pinned revision with an allowlist
+(safetensors, config, `tokenizer-compat/`), so none of the repo's Python
+arrives. It stages the weights with the compat tokenizer at the top
+level, refuses any code or pickle in it, and quantizes to 4 bits with
+`mlx_lm.convert` from the pinned fork (`jundot/mlx-lm`, PR #2140). The
+router, shared-expert gate, DeltaNet `in_proj_a/b` and the QSA indexer
+stay unquantized and the hyper-connection mixes stay at 8 bits, as in
+mlx-lm PR #2163. `footprint.json` in the output records the size of each
+part, the n-gram tables included.
+
+The compat tokenizer renders the same chat strings as Qwen's own
+encoder, but text that looks like a control token (`<think>` typed in a
+message) can tokenize differently. Qwen's own encoder needs
+`trust_remote_code`, which this project never turns on.
+
+The 4-bit model is 31.5 GB, 4.53 bits per weight: experts 18.1 GB,
+n-gram tables 11.5 GB, everything else 1.8 GB. Conversion takes under a
+minute from the downloaded 106 GB. On the M5 Max, 2026-12-16:
+
+| | |
+| --- | --- |
+| Start to first answer | 2 to 4 s |
+| Decode | 48 to 62 tokens/s idle, 30 to 46 while training |
+| First token, idle | 0.1 to 0.15 s |
+| First token while training | 0.4 to 2.4 s (one training step) |
+| Prefill | 2,000 to 3,100 tokens/s; a 50k-token prompt in 21 s |
+| Training | 37 to 54 tokens/s, peak 38.6 GB with the served model |
+| Swap to a new adapter, rollback | no reload; swap 9 ms, rollback 11 ms |
+| Agent loop, 6 turns to 11.6k tokens | each turn reused all of the last (cached = previous prompt + reply) |
+| Memory with 7.9 GB of prompt cache | 40.7 GB peak |
+
+What its smoke and a sweep taught:
+
+- The 4B's recipe does not hold it still. At 1e-5 with replay at 13% of
+  the rows, 40 steps raised prose loss 0.17 nats per token and failed
+  the gate; 5e-6 still raised it 0.11. Lowering the rate barely helps.
+  More replay does: at 37.5% every kind ended below the base, at 1e-5
+  and 5e-6, 40 and 100 steps. The defaults are 1e-5 and
+  `--replay-share 0.4`.
+- 100 steps at the defaults: validation loss 0.34 against 3.38 for the
+  base; drift chat -0.14, code -0.30, prose -0.03, tools -0.44.
+  Promoted, the harbor probe answers in the learned voice, the code
+  answer is unchanged, and the agent probe calls the same tool with the
+  same argument.
+- Prose drift climbs with steps (-0.10 at 40, -0.03 at 100), so longer
+  runs spend the margin, and the gate is what holds the line.
+- 1e-4 for 100 steps collapses it as on the 4B, more mildly: chat +1.44,
+  prose +2.62, blocked. Code and tool calls did not move.
+
+The decoder layers take integer token ids for the n-gram lookup, and
+`mx.checkpoint` differentiates every array it is given, so gradient
+checkpointing wraps only the parameters and the hidden state.
+
+## Stage 0: the llama.cpp round trip
+
+`roundtrip` checks that an MLX-trained adapter computes the same model
+when served by the pinned `llama-server` (b13269): it trains on the
+harbor corpus, converts the adapter to PEFT and GGUF, and compares log
+probabilities and greedy continuations at adapter scale 0 and 1. It is
+kept as the fallback path for serving from llama.cpp. Two findings
+matter for that path: b13269 fuses the DeltaNet input projections in the
+base GGUF but not in adapters, so adapters leave them out, and
+`--lora-init-without-apply` does not reach server requests, so the
+global scale has to start at 0 with `--lora-scaled path:0`.
+
+## Commands
+
+```sh
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+```
+
+`runs/` and `.cache/` are ignored by git. Once personal text is
+involved, adapters encode it, so they never leave the owner's machines.

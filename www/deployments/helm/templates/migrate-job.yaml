@@ -2,7 +2,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "www.fullname" . }}-security-migrate
+  name: {{ include "www.fullname" . }}-migrate
   labels:
     {{- include "www.labels" . | nindent 4 }}
   annotations:
@@ -16,7 +16,7 @@ spec:
     metadata:
       labels:
         {{- include "www.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: security-migrate
+        app.kubernetes.io/component: migrate
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -30,7 +30,7 @@ spec:
       {{- end }}
       restartPolicy: Never
       containers:
-        - name: security-migrate
+        - name: migrate
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -40,7 +40,7 @@ spec:
           command:
             - "/bin/sh"
             - "-c"
-            - "bun run packages/db/src/security-migrate.ts"
+            - "bun run packages/db/src/migrate.ts"
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}

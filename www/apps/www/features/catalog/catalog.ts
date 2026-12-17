@@ -49,6 +49,15 @@ export interface Experiment {
 
 export const experiments: Experiment[] = [
 	{
+		id: "off-book",
+		number: 36,
+		title: "Off Book",
+		line: "A language model on a Mac learning one person’s lines, kept as a stage manager’s prompt book: each night’s drafts with the cuts and rewrites marked, the ink every night took, and the training runs that went on or were held back.",
+		stack: ["MLX", "Qwen4-35B-A3B", "LoRA"],
+		href: "/experiments/off-book",
+		topics: ["ai"],
+	},
+	{
 		id: "everything-at-once",
 		number: 35,
 		title: "Everything at Once",
