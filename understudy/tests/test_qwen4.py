@@ -75,26 +75,42 @@ def test_stage_needs_the_compat_tokenizer(tmp_path: Path) -> None:
         ("model.layers.0.linear_attn.in_proj_a", False),
         ("model.layers.0.linear_attn.in_proj_b", False),
         ("model.layers.3.self_attn.indexer.index_qk_proj", False),
-        ("model.layers.0.mlp.shared_expert.gate_proj", True),
+        ("model.layers.0.ple.key_proj", False),
+        ("model.layers.0.ple.value_proj", False),
         ("model.layers.0.mlp.switch_mlp.up_proj", True),
-        ("model.layers.0.linear_attn.in_proj_qkv", True),
-        ("lm_head", True),
+        ("model.layers.0.mlp.switch_mlp.gate_proj", True),
+        ("model.layers.0.ple.ple_embedding.ngram_embedding.3", True),
+        ("model.embed_tokens", True),
     ],
 )
 def test_predicate(path: str, expected: bool) -> None:
     assert predicate(path, LINEAR) is expected
 
 
-def test_hyper_connection_mixes_stay_at_eight_bits() -> None:
-    for path in (
-        "model.layers.0.attn_hc.input_mix_weight_down",
-        "model.hyper_connection_mixer.input_mix_weight_up",
-    ):
-        assert predicate(path, LINEAR) == {
-            "group_size": 64,
-            "bits": 8,
-            "mode": "affine",
-        }
+@pytest.mark.parametrize(
+    ("path", "bits"),
+    [
+        ("model.layers.0.attn_hc.input_mix_weight_down", 8),
+        ("model.hyper_connection_mixer.input_mix_weight_up", 8),
+        ("model.layers.3.self_attn.q_proj", 8),
+        ("model.layers.3.self_attn.o_proj", 8),
+        ("model.layers.0.linear_attn.in_proj_qkv", 8),
+        ("model.layers.0.linear_attn.in_proj_z", 8),
+        ("model.layers.0.linear_attn.out_proj", 8),
+        ("model.layers.0.mlp.shared_expert.gate_proj", 8),
+        ("model.layers.0.mlp.shared_expert.down_proj", 8),
+        ("model.layers.0.mlp.switch_mlp.down_proj", 6),
+        ("lm_head", 6),
+    ],
+)
+def test_predicate_keeps_sensitive_weights_above_four_bits(
+    path: str, bits: int
+) -> None:
+    assert predicate(path, LINEAR) == {
+        "group_size": 64,
+        "bits": bits,
+        "mode": "affine",
+    }
 
 
 def test_footprint_groups_tensor_bytes(tmp_path: Path) -> None:

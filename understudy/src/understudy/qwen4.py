@@ -34,8 +34,24 @@ UNQUANTIZED = (
     "linear_attn.in_proj_a",
     "linear_attn.in_proj_b",
     "self_attn.indexer.index_qk_proj",
+    "ple.key_proj",
+    "ple.value_proj",
 )
-EIGHT_BIT = ("input_mix_weight_down", "input_mix_weight_up")
+EIGHT_BIT = (
+    "input_mix_weight_down",
+    "input_mix_weight_up",
+    "self_attn.q_proj",
+    "self_attn.k_proj",
+    "self_attn.v_proj",
+    "self_attn.o_proj",
+    "linear_attn.in_proj_qkv",
+    "linear_attn.in_proj_z",
+    "linear_attn.out_proj",
+    "shared_expert.gate_proj",
+    "shared_expert.up_proj",
+    "shared_expert.down_proj",
+)
+SIX_BIT = ("switch_mlp.down_proj", "lm_head")
 GROUPS = (
     ("ngram", "ple"),
     ("experts", "switch_mlp"),
@@ -57,7 +73,8 @@ def fetch() -> Path:
 
 
 def default_out(bits: int) -> Path:
-    return CACHE / "mlx" / f"Qwen4-35B-A3B-{QWEN4_REVISION[:8]}-{bits}bit"
+    name = f"Qwen4-35B-A3B-{QWEN4_REVISION[:8]}-{bits}bit-mixed"
+    return CACHE / "mlx" / name
 
 
 def _link(source: Path, target: Path) -> None:
@@ -86,6 +103,8 @@ def predicate(path: str, _: nn.Module) -> bool | dict[str, Any]:
         return False
     if path.endswith(EIGHT_BIT):
         return {"group_size": 64, "bits": 8, "mode": "affine"}
+    if path.endswith(SIX_BIT):
+        return {"group_size": 64, "bits": 6, "mode": "affine"}
     return True
 
 
