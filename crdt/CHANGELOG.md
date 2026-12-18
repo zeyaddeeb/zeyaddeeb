@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.8.2] - 2026-12-18
+
+### Bug Fixes
+
+- Improve understudy training
+
 ## [crdt-v0.8.1] - 2026-12-15
 
 ### Bug Fixes

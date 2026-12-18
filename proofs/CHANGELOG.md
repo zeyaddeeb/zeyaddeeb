@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.11.2] - 2026-12-18
+
+### Bug Fixes
+
+- Improve understudy training
+
 ## [proofs-v0.11.1] - 2026-12-15
 
 ### Bug Fixes

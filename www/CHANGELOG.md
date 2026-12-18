@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.21.1] - 2026-12-18
+
+### Bug Fixes
+
+- Improve understudy training
+
 ## [www-v0.21.0] - 2026-12-17
 
 ### Features

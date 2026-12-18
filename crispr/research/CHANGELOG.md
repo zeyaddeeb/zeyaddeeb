@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.12.1] - 2026-12-18
+
+### Bug Fixes
+
+- Improve understudy training
+
 ## [crispr-research-v0.12.0] - 2026-12-17
 
 ### Features
