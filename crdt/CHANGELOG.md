@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.8.3] - 2026-12-18
+
+### Bug Fixes
+
+- Moe routing
+
 ## [crdt-v0.8.2] - 2026-12-18
 
 ### Bug Fixes

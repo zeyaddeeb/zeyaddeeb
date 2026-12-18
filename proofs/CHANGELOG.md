@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.11.3] - 2026-12-18
+
+### Bug Fixes
+
+- Moe routing
+
 ## [proofs-v0.11.2] - 2026-12-18
 
 ### Bug Fixes

@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.21.2] - 2026-12-18
+
+### Bug Fixes
+
+- Moe routing
+
 ## [www-v0.21.1] - 2026-12-18
 
 ### Bug Fixes
