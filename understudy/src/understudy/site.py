@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -87,6 +87,8 @@ class ContextMessage(Contract):
     role: Literal["system", "user", "assistant", "tool"]
     content: str = Field(max_length=MAX_TEXT)
     author: str | None = Field(default=None, max_length=80)
+    tool_calls: list[Call] | None = Field(default=None, max_length=8)
+    tool_call_id: str | None = None
 
 
 class Proposal(Contract):
@@ -146,6 +148,22 @@ class Totals(Contract):
     denied: int = Field(ge=0)
 
 
+class Vote(Contract):
+    date: date
+    options: list[Literal["base", "serving", "candidate"]]
+    choice: Literal["base", "serving", "candidate", "neither"]
+
+
+class Lesson(Contract):
+    date: date
+    text: str = Field(min_length=1, max_length=300)
+
+
+class Series(Contract):
+    title: str = Field(min_length=1, max_length=120)
+    cue: str = Field(min_length=1, max_length=400)
+
+
 class Status(Contract):
     updated_at: datetime
     base: str = Field(min_length=1, max_length=80)
@@ -154,6 +172,11 @@ class Status(Contract):
     totals: Totals
     days: list[Day] = Field(max_length=400)
     runs: list[Run] = Field(max_length=200)
+    kinds: dict[Kind, Totals] = Field(default_factory=dict)
+    practice: Totals | None = None
+    votes: list[Vote] = Field(default_factory=list)
+    lessons: list[Lesson] = Field(default_factory=list, max_length=12)
+    series: Series | None = None
 
     def wire(self) -> dict[str, Any]:
         return self.model_dump(mode="json", by_alias=True)

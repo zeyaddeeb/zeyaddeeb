@@ -3,26 +3,31 @@ from __future__ import annotations
 import argparse
 import getpass
 import json
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 from pydantic import ValidationError
 
-from understudy import qwen4, roundtrip, serve, smoke
+from understudy import smoke
 from understudy.control import send
 from understudy.fetch import llama_bin, llama_source
+from understudy.inbox import Inbox
 from understudy.loop import Loop, Settings, local_client
+from understudy.memory import Profile
 from understudy.pins import RUNS
 from understudy.schema import (
     CancelCommand,
     Command,
     RollbackCommand,
+    SampleCommand,
     StatusCommand,
     TrainCommand,
     TrainSpec,
 )
 from understudy.site import LINK, Link, Site, SiteError
-from understudy.train import Recipe
+from understudy.store import Store
 
 STATE = RUNS / "state"
 
@@ -101,6 +106,15 @@ def _sync_parser(sub: argparse._SubParsersAction) -> None:
     )
     p.add_argument("--replay-share", type=float, default=Settings.replay_share)
     p.add_argument(
+        "--preference-weight", type=float, default=Settings.preference_weight
+    )
+    p.add_argument(
+        "--min-gain",
+        type=float,
+        default=Settings.min_gain,
+        help="validation margin in nats per token (default: %(default)s)",
+    )
+    p.add_argument(
         "--max-seq-length", type=int, default=Settings.max_seq_length
     )
     p.add_argument(
@@ -143,7 +157,9 @@ def sync_settings(args: argparse.Namespace) -> Settings:
         train_hour=args.train_hour,
         train_now=args.train_now,
         learning_rate=args.learning_rate,
+        min_gain=args.min_gain,
         replay_share=args.replay_share,
+        preference_weight=args.preference_weight,
         max_seq_length=args.max_seq_length,
         drift_budgets=dict(args.drift_budgets),
     )
@@ -158,6 +174,57 @@ def _sync(args: argparse.Namespace) -> None:
     finally:
         site.close()
     print(json.dumps(report))
+
+
+def _memory(args: argparse.Namespace) -> None:
+    inbox = Inbox(args.state)
+    path = inbox.folder / "profile.json"
+    profile = Profile.load(inbox.folder)
+    if not path.exists():
+        args.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        inbox.folder.mkdir(mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as file:
+            file.write(profile.model_dump_json(indent=2) + "\n")
+    print(f"Edit preferences, facts and note overrides in {path}")
+    if args.week:
+        prompt = profile.week(inbox.items(), datetime.now(UTC))
+        print("Private suggestions for the last seven days")
+        if prompt:
+            _answer(args.state, prompt)
+        else:
+            print("No recent corrections to summarize.")
+        return
+    for item in inbox.items().values():
+        if item.decision and item.decision.note and not item.versions:
+            print(
+                json.dumps(
+                    {
+                        "id": item.proposal.id,
+                        "theme": item.theme,
+                        "note": profile.feedback(item),
+                    }
+                )
+            )
+
+
+def _ask(args: argparse.Namespace) -> None:
+    inbox = Inbox(args.state)
+    profile = Profile.load(inbox.folder)
+    prompt = profile.prompt(args.prompt, args.kind, inbox.items())
+    _answer(args.state, prompt)
+
+
+def _answer(state: Path, prompt: str) -> None:
+    reply = send(
+        state / "control.sock",
+        SampleCommand(
+            adapter=Store(state).current(), prompt=prompt, limit=1024
+        ),
+    )
+    if not reply.ok or reply.result is None:
+        raise SystemExit(reply.error)
+    print(reply.result["text"])
 
 
 def _budget(text: str) -> tuple[str, float]:
@@ -212,6 +279,19 @@ def parser() -> argparse.ArgumentParser:
     _ctl_parser(sub)
     _link_parser(sub)
     _sync_parser(sub)
+    memory = sub.add_parser(
+        "memory", help="list feedback and initialize the local profile"
+    )
+    memory.add_argument("--state", type=Path, default=STATE)
+    memory.add_argument(
+        "--week",
+        action="store_true",
+        help="summarize the week's feedback privately",
+    )
+    ask = sub.add_parser("ask", help="answer privately with matching context")
+    ask.add_argument("--state", type=Path, default=STATE)
+    ask.add_argument("--kind", choices=("reply", "code", "chat", "task"))
+    ask.add_argument("prompt")
     prep = sub.add_parser("convert", help="fetch Qwen4 and quantize for MLX")
     prep.add_argument("--source", type=Path, default=None)
     prep.add_argument("--out", type=Path, default=None)
@@ -231,6 +311,9 @@ def main() -> None:
             print(llama_bin())
             print(llama_source())
         case "roundtrip":
+            from understudy import roundtrip
+            from understudy.train import Recipe
+
             recipe = Recipe(
                 iters=args.iters,
                 rank=args.rank,
@@ -242,6 +325,8 @@ def main() -> None:
             print(run_dir)
             print(json.dumps(report["verdict"], indent=2))
         case "serve":
+            from understudy import serve
+
             key = (
                 args.api_key_file.read_text().strip()
                 if args.api_key_file
@@ -271,7 +356,13 @@ def main() -> None:
             _link(args)
         case "sync":
             _sync(args)
+        case "memory":
+            _memory(args)
+        case "ask":
+            _ask(args)
         case "convert":
+            from understudy import qwen4
+
             source = args.source or qwen4.fetch()
             out = args.out or qwen4.default_out(args.bits)
             done = qwen4.quantize(source, out, bits=args.bits)

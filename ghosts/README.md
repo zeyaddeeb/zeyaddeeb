@@ -20,6 +20,10 @@ step.
 - `randomness.amendments.toml` records changes after sealing. They live
   outside the protocol because editing it would change the run id, and
   none of them alters a registered verdict.
+- `sealed/uv.lock` is the lock file the evaluation ran with, kept byte for
+  byte because `randomness.toml` lists its hash. The `uv.lock` next to
+  `pyproject.toml` is free to move with dependency updates. A test checks
+  every sealed file, and the lock is the only one allowed to live elsewhere.
 - `method.toml` is the earlier sealed 2D study (run `e00413254584`), kept
   unchanged as a record. Its reanalysis shows the ASCII and vision maps are
   readout artifacts and its coin false alarms are response bias.
@@ -34,6 +38,14 @@ uv run python -m ghosts.cli coins-analyze --seed 0
 uv run python -m ghosts.cli fixture ../www/apps/www/features/ghosts/parity.json
 uv run pytest
 uv run ruff check .
+```
+
+To score with the packages the evaluation used, instead of the current
+ones:
+
+```sh
+uv sync --project sealed --frozen --no-install-project
+PYTHONPATH=src sealed/.venv/bin/python -m ghosts.cli coins-run --seed 200
 ```
 
 Scoring runs locally through `transformers` in float32 on the pinned

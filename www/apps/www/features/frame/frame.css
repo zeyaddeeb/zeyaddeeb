@@ -98,6 +98,7 @@
 }
 
 .frame__stage {
+	--range-ink: var(--yellow);
 	border-top: 8px solid var(--frame-color);
 	padding: 24px;
 	min-width: 0;
@@ -115,10 +116,6 @@
 
 .frame__stage button {
 	min-height: 36px;
-}
-
-.frame__stage input[type="range"] {
-	accent-color: var(--yellow);
 }
 
 .frame__bar {

@@ -6,7 +6,9 @@ import {
 	decisionFor,
 	proposal,
 	sameAction,
+	status,
 	type ToolSpec,
+	validVote,
 	verdictOf,
 } from "./index";
 
@@ -40,6 +42,58 @@ const item = {
 	model: "base",
 	createdAt: "2026-12-16T20:00:00Z",
 };
+
+describe("private reviews", () => {
+	it("accepts only an offered choice and keeps votes private", () => {
+		const answers = [
+			{ role: "assistant" as const, content: "Pick this", author: "B" },
+		];
+		const vote = {
+			verdict: "accept" as const,
+			final: { content: "Pick this", toolCalls: [] },
+			note: "",
+			public: false,
+		};
+		expect(validVote(answers, vote)).toBe(true);
+		expect(validVote(answers, { ...vote, public: true })).toBe(false);
+		expect(validVote(answers, { ...vote, final: draft })).toBe(false);
+		expect(validVote(answers, { ...vote, verdict: "deny" })).toBe(true);
+	});
+	it("preserves simulated calls and result IDs", () => {
+		const context = [
+			...item.context,
+			{ role: "assistant", content: "Reading", toolCalls: draft.toolCalls },
+			{ role: "tool", content: "ok", toolCallId: "step_1_0" },
+		];
+		expect(proposal.parse({ ...item, context }).context).toEqual(context);
+	});
+	it("accepts old reports and only exposes the public lesson fields", () => {
+		const old = {
+			updatedAt: item.createdAt,
+			base: "base",
+			serving: null,
+			training: null,
+			totals: { proposed: 0, denied: 0, edited: 0, approved: 0 },
+			days: [],
+			runs: [],
+		};
+		expect(status.parse(old)).toEqual(old);
+		const lesson = { date: "2026-12-16", text: "Keep it short." };
+		const report = status.parse({
+			...old,
+			lessons: [{ ...lesson, note: "private" }],
+			facts: ["private"],
+			series: { title: "Friday", cue: "Ship today?" },
+			votes: [
+				{ date: lesson.date, options: ["serving", "base"], choice: "base" },
+			],
+		});
+		expect(report.lessons).toEqual([lesson]);
+		expect(report.series).toEqual({ title: "Friday", cue: "Ship today?" });
+		expect(status.parse({ ...old, series: null }).series).toBeNull();
+		expect(JSON.stringify(report)).not.toContain("private");
+	});
+});
 
 describe("tool calls", () => {
 	it("accepts a call that fits the tool", () => {

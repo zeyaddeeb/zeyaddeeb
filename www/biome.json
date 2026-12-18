@@ -31,6 +31,14 @@
     "enabled": true,
     "includes": ["**", "!packages/ui/src/styles.css"],
     "rules": {
+      "a11y": {
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": {
+            "inputComponents": ["Range"]
+          }
+        }
+      },
       "complexity": {
         "noForEach": "off",
         "noUselessFragments": "off"

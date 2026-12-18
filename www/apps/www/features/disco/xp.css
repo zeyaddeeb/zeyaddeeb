@@ -359,9 +359,46 @@
 }
 
 .dd .dd-player__speed input {
+	--range-size: 11px;
 	width: 100%;
 	min-width: 0;
-	accent-color: var(--xp-pick);
+	background:
+		linear-gradient(#9d9c99, #9d9c99 1px, #f4f3ee 1px 3px, #fff 3px) 50% / 100%
+		4px no-repeat;
+}
+
+.dd .dd-player__speed input::-webkit-slider-thumb {
+	height: 20px;
+	border: 1px solid #778892;
+	border-radius: 2px;
+	background: linear-gradient(
+		180deg,
+		#48c143 3px,
+		#f3f3ee 3px 15px,
+		#48c143 15px
+	);
+	box-shadow: inset -1px 0 #d4d0c8;
+}
+
+.dd .dd-player__speed input::-moz-range-thumb {
+	height: 20px;
+	border: 1px solid #778892;
+	border-radius: 2px;
+	background: linear-gradient(
+		180deg,
+		#48c143 3px,
+		#f3f3ee 3px 15px,
+		#48c143 15px
+	);
+	box-shadow: inset -1px 0 #d4d0c8;
+}
+
+.dd .dd-player__speed input:focus-visible::-webkit-slider-thumb {
+	outline-color: var(--xp-pick);
+}
+
+.dd .dd-player__speed input:focus-visible::-moz-range-thumb {
+	outline-color: var(--xp-pick);
 }
 
 .dd-player__percent {

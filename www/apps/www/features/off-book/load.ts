@@ -33,12 +33,19 @@ export interface Shelf {
 	pages: number;
 	total: number;
 	leaves: Page[];
+	history: Page[];
 }
 
 export function shelfOf(view: PublicView): Shelf {
 	const { items, page, pages, total } = view.showcase;
 
-	return { page, pages, total, leaves: items.map(pageOf).reverse() };
+	return {
+		page,
+		pages,
+		total,
+		leaves: items.map(pageOf).reverse(),
+		history: (view.history ?? []).map(pageOf),
+	};
 }
 
 export function cueNumber(shelf: Shelf, index: number): number {

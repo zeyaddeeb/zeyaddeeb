@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { BusyLabel } from "@/components/busy-label";
 import { signOutAction } from "@/lib/actions/auth";
 import { getFullPath } from "@/lib/redirect-utils";
 import type { SessionUser } from "@/lib/session";
@@ -39,21 +40,8 @@ export function PageHeader({ title, user, actions }: PageHeaderProps) {
 	);
 }
 
-interface ErrorAlertProps {
-	error: string | null;
-}
-
-export function ErrorAlert({ error }: ErrorAlertProps) {
-	if (!error) return null;
-
-	return (
-		<div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400">
-			{error}
-		</div>
-	);
-}
-
 interface FormActionsProps {
+	error: string | null;
 	isSubmitting: boolean;
 	submitLabel: string;
 	submittingLabel: string;
@@ -62,6 +50,7 @@ interface FormActionsProps {
 }
 
 export function FormActions({
+	error,
 	isSubmitting,
 	submitLabel,
 	submittingLabel,
@@ -69,24 +58,33 @@ export function FormActions({
 	deleteButton,
 }: FormActionsProps) {
 	return (
-		<div className={deleteButton ? "flex justify-between" : "flex gap-4"}>
-			<div className="flex gap-4">
-				<button
-					type="submit"
-					disabled={isSubmitting}
-					className="px-6 py-3 bg-white text-black font-medium rounded-lg hover:bg-neutral-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					{isSubmitting ? submittingLabel : submitLabel}
-				</button>
-				<button
-					type="button"
-					onClick={onCancel}
-					className="px-6 py-3 border border-neutral-700 rounded-lg hover:bg-neutral-900 transition-colors"
-				>
-					Cancel
-				</button>
+		<div>
+			<p role="alert" className="min-h-5 text-xs text-red-400">
+				{error ?? ""}
+			</p>
+			<div className="flex flex-wrap justify-between gap-4">
+				<div className="flex gap-4">
+					<button
+						type="submit"
+						disabled={isSubmitting}
+						className="px-6 py-3 bg-white text-black font-medium rounded-lg hover:bg-neutral-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+					>
+						<BusyLabel
+							busy={isSubmitting}
+							idle={submitLabel}
+							working={submittingLabel}
+						/>
+					</button>
+					<button
+						type="button"
+						onClick={onCancel}
+						className="px-6 py-3 border border-neutral-700 rounded-lg hover:bg-neutral-900 transition-colors"
+					>
+						Cancel
+					</button>
+				</div>
+				{deleteButton}
 			</div>
-			{deleteButton}
 		</div>
 	);
 }
@@ -94,15 +92,13 @@ export function FormActions({
 interface DeleteButtonProps {
 	onClick: () => void;
 	isDeleting: boolean;
-	label?: string;
-	deletingLabel?: string;
+	label: string;
 }
 
 export function DeleteButton({
 	onClick,
 	isDeleting,
-	label = "Delete",
-	deletingLabel = "Deleting...",
+	label,
 }: DeleteButtonProps) {
 	return (
 		<button
@@ -111,7 +107,7 @@ export function DeleteButton({
 			disabled={isDeleting}
 			className="px-6 py-3 bg-red-500/10 text-red-400 border border-red-500/20 rounded-lg hover:bg-red-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
 		>
-			{isDeleting ? deletingLabel : label}
+			<BusyLabel busy={isDeleting} idle={label} working="Deleting..." />
 		</button>
 	);
 }

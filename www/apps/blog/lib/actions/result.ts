@@ -11,6 +11,8 @@ export function fail(error: string): { success: false; error: string } {
 	return { success: false, error };
 }
 
+export const UNREACHABLE = "Could not reach the server. Try again.";
+
 export function firstIssue(error: z.ZodError): string {
 	return error.issues[0]?.message ?? "Invalid input";
 }

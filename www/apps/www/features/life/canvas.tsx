@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { Check } from "@/components/check";
 import { ControlButton } from "@/components/control-button";
+import { Range } from "@/components/range";
 import type { LifeBackend, LifeStats } from "@/features/life/engine";
 import { type LifeHandle, LifeView } from "@/features/life/life-view";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
@@ -128,14 +130,13 @@ export default function GameOfLifeLab() {
 							<span>Tick delay</span>
 							<span className="text-paper">{tickMs} ms</span>
 						</span>
-						<input
-							type="range"
+						<Range
 							min={0}
 							max={2000}
 							step={10}
 							value={tickMs}
 							onChange={(e) => setTickMs(Number(e.target.value))}
-							className="accent-amber"
+							className="text-paper"
 						/>
 					</label>
 				</section>
@@ -194,24 +195,12 @@ export default function GameOfLifeLab() {
 						))}
 					</div>
 					<div className="flex flex-wrap gap-4 font-mono text-[11px] uppercase tracking-[0.12em] text-dim">
-						<label className="flex items-center gap-2">
-							<input
-								type="checkbox"
-								checked={showGrid}
-								onChange={(e) => setShowGrid(e.target.checked)}
-								className="accent-amber"
-							/>
-							Grid lines
-						</label>
-						<label className="flex items-center gap-2">
-							<input
-								type="checkbox"
-								checked={trails}
-								onChange={(e) => setTrails(e.target.checked)}
-								className="accent-amber"
-							/>
-							Trails
-						</label>
+						<Check
+							label="Grid lines"
+							checked={showGrid}
+							onChange={setShowGrid}
+						/>
+						<Check label="Trails" checked={trails} onChange={setTrails} />
 					</div>
 				</section>
 

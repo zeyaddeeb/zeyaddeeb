@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import fcntl
 import itertools
 import json
 import stat
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,11 +14,17 @@ from typing import Any
 import httpx
 import pytest
 
-from understudy import dataset
+from understudy import curriculum, dataset
 from understudy.draft import TOOLBOX, Plan, draft, plan
 from understudy.inbox import Inbox, Item
 from understudy.loop import Loop, Settings
-from understudy.schema import Command, Reply, StatusCommand, TrainCommand
+from understudy.schema import (
+    Command,
+    Reply,
+    SampleCommand,
+    StatusCommand,
+    TrainCommand,
+)
 from understudy.site import (
     Action,
     Call,
@@ -127,17 +135,47 @@ def test_approvals_are_capped_and_edits_kept(tmp_path: Path) -> None:
     assert approved == sorted(f"a{i}" for i in range(4, 12))
 
 
-def test_split_always_holds_one_out() -> None:
+def test_split_requires_four_training_and_two_validation_rows() -> None:
     examples = dataset.usable(
         items_with(
-            [(f"x{i}", settled(f"x{i}", "edited", f"E{i}")) for i in range(5)]
+            [(f"x{i}", settled(f"x{i}", "edited", f"E{i}")) for i in range(6)]
         )
     )
     chosen = dataset.split(examples)
     assert chosen is not None
-    assert len(chosen.valid) >= 1
-    assert len(chosen.train) + len(chosen.valid) == 5
-    assert dataset.split(examples[:4]) is None
+    assert len(chosen.valid) == 2
+    assert len(chosen.train) == 4
+    assert dataset.split(examples[:5]) is None
+
+
+def test_fallback_holdouts_stay_reserved_across_runs(tmp_path: Path) -> None:
+    inbox = Inbox(tmp_path)
+    ids = [str(uuid.UUID(int=i)) for i in range(1, 9)]
+    assert not any(map(dataset.held_out, ids))
+    inbox.propose([proposal(i) for i in ids])
+    inbox.decide([settled(i) for i in ids[:6]])
+    first = dataset.split(dataset.usable(inbox.items()))
+    assert first is not None
+    reserved = [e.id for e in first.valid]
+    inbox.started("2026-12-16", first.ids, "round", reserved)
+    inbox.decide([settled(i, at=NOON + timedelta(days=1)) for i in ids[6:]])
+    second = dataset.split(dataset.usable(Inbox(tmp_path).items()))
+    assert second is not None
+    assert {e.id for e in second.valid} == set(reserved)
+    assert not set(reserved).intersection(e.id for e in second.train)
+
+
+def test_legacy_rows_cannot_become_new_fallbacks(tmp_path: Path) -> None:
+    inbox = Inbox(tmp_path)
+    ids = [str(uuid.UUID(int=i)) for i in range(1, 9)]
+    inbox.propose([proposal(i) for i in ids])
+    inbox.decide([settled(i) for i in ids[:6]])
+    inbox._append([{"type": "training", "ids": ids[:6], "data": "old"}])
+    assert dataset.split(dataset.usable(inbox.items())) is None
+    inbox.decide([settled(i) for i in ids[6:]])
+    chosen = dataset.split(dataset.usable(inbox.items()))
+    assert chosen is not None
+    assert {e.id for e in chosen.valid} == set(ids[6:])
 
 
 def test_iterations_are_two_passes_over_the_mix() -> None:
@@ -401,6 +439,34 @@ def world(
     site.close()
 
 
+TRAINED = {
+    "adapter": "a1",
+    "passed": False,
+    "reasons": [],
+    "metrics": {
+        "gain": 0.0,
+        "candidate_valid": 1.0,
+        "serving_valid": 1.0,
+        "drift": {},
+        "train_examples": 4,
+    },
+}
+
+
+def train_until_started(loop: Loop, site: FakeSite) -> None:
+    loop.once()
+    for item_id in site.items:
+        site.decide(item_id, "edited", "Mine.")
+    assert loop.once()["training"].startswith("started ")
+
+
+def end_run(loop: Loop, server: FakeServer, event: str, **extra: Any) -> None:
+    server.training = None
+    spec = server.specs[-1].model_dump(mode="json")
+    loop.store.record({"event": "training_started", "spec": spec})
+    loop.store.record({"event": event, **extra})
+
+
 def test_sync_drafts_posts_and_reports(
     world: tuple[Loop, FakeSite, FakeServer],
 ) -> None:
@@ -439,6 +505,7 @@ def test_sync_collects_trains_once_and_acks(
     assert report["training"].startswith("started ")
     assert report["drafted"] == 0
     [spec] = server.specs
+    assert spec.min_gain == 0.01
     assert spec.replay_share == 0.4
     assert spec.max_seq_length == 4096
     rows = (spec.data / "train.jsonl").read_text().splitlines()
@@ -523,3 +590,211 @@ def test_sync_reports_runs_from_the_log(
     assert run["validLoss"] == 1.1
     assert run["servingLoss"] == 1.5
     assert run["examples"] == 9
+
+
+def test_weekly_sync_keeps_comparison_and_memory_out_of_training(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+
+    loop, site, server = world
+    loop.once()
+    first = list(site.items)
+    site.decide(first[0], "denied", "")
+    site.decide(first[1], "edited", "Less formal.")
+    loop.collect()
+    server.serving = "adapter-3"
+    seen = []
+
+    def respond(command: Command):
+        if isinstance(command, SampleCommand):
+            seen.append(command.adapter)
+            text = "Let's go." if command.adapter else "Sure."
+            return Reply(ok=True, result={"text": text})
+        return server(command)
+
+    loop.control = respond
+    loop.now = lambda: NOON + timedelta(days=1)
+    path = loop.inbox.folder / "profile.json"
+    path.write_text(
+        json.dumps(
+            {
+                "preferences": [{"text": "private preference"}],
+                "facts": [{"text": "private fact"}],
+                "public_lessons": [
+                    {"date": "2026-12-16", "text": "Approved lesson"}
+                ],
+            }
+        )
+    )
+    assert loop.once()["drafted"] == 6
+    assert seen == [None, "adapter-3"]
+    [blind] = [i for i in site.items.values() if i["model"] == "blind"]
+    site.decide(blind["id"], "approved", "Let's go.")
+    loop.once()
+    assert site.status and site.status["votes"][0]["choice"] == "serving"
+    assert site.status["totals"]["proposed"] == 11
+    assert site.status["lessons"][0]["text"] == "Approved lesson"
+    assert "private" not in json.dumps([site.items, site.status])
+    assert blind["id"] not in {
+        e.id for e in dataset.usable(loop.inbox.items())
+    }
+
+
+def test_sync_skips_when_lock_is_held(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, _, _ = world
+    lock_path = loop.settings.state / "sync.lock"
+    with lock_path.open("a+") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            report = loop.once()
+        finally:
+            fcntl.flock(held.fileno(), fcntl.LOCK_UN)
+    assert report == {
+        "day": "2026-12-16",
+        "skipped": "another sync is already running",
+    }
+
+
+def test_a_failed_run_is_retried_once_a_day(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, site, server = world
+    train_until_started(loop, site)
+    end_run(loop, server, "training_failed", error="out of memory")
+    assert loop.once()["training"].startswith("started ")
+    end_run(loop, server, "training_failed", error="out of memory")
+    for minutes in range(5, 60, 5):
+        loop.now = lambda late=minutes: NOON + timedelta(minutes=late)
+        report = loop.once()["training"]
+        assert report.startswith("stopped after 2 runs today")
+        assert "out of memory" in report
+    assert len(server.specs) == 2
+    loop.now = lambda: NOON + timedelta(days=1)
+    assert loop.once()["training"].startswith("started ")
+
+
+def test_a_cancelled_run_stays_cancelled(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, site, server = world
+    train_until_started(loop, site)
+    end_run(loop, server, "training_cancelled")
+    for days in (0, 1, 2):
+        loop.now = lambda late=days: NOON + timedelta(days=late)
+        assert "cancelled" in loop.once()["training"]
+    assert len(server.specs) == 1
+    loop.settings = replace(loop.settings, train_now=True)
+    assert loop.once()["training"].startswith("started ")
+
+
+def test_a_manual_run_does_not_reopen_a_finished_one(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, site, server = world
+    train_until_started(loop, site)
+    end_run(loop, server, "trained", **TRAINED)
+    loop.store.record(
+        {"event": "training_started", "spec": {"data": "/tmp/by-hand"}}
+    )
+    loop.store.record({"event": "training_failed", "error": "by hand"})
+    assert loop.once()["training"] == "nothing new since the last run"
+    assert len(server.specs) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "body", "key", "message"),
+    [
+        ("profile.json", '{"facts": [{"text": "x",}]}', "profile", "line 1"),
+        ("profile.json", '{"fcats": []}', "profile", "fcats"),
+        ("checks.jsonl", '\n{"prompt": "Ship?"}\n', "training", "line 2"),
+        ("checks.jsonl", "{not json}\n", "training", "line 1"),
+    ],
+)
+def test_a_broken_owner_file_is_reported_and_the_sync_goes_on(
+    world: tuple[Loop, FakeSite, FakeServer],
+    name: str,
+    body: str,
+    key: str,
+    message: str,
+) -> None:
+    loop, site, server = world
+    loop.once()
+    for item_id in site.items:
+        site.decide(item_id, "edited", "Mine.")
+    path = loop.inbox.folder / name
+    path.write_text(body)
+    site.status = None
+    loop.now = lambda: NOON + timedelta(days=1)
+    report = loop.once()
+    assert name in report[key] and message in report[key]
+    assert report["collected"] == 6
+    assert site.status is not None
+    if name == "profile.json":
+        assert report["drafted"] == 0
+    else:
+        assert server.specs == []
+        assert report["drafted"] == 6
+    path.unlink()
+    server.training = None
+    assert not any("fixed" in str(v) for v in loop.once().values())
+
+
+def test_status_names_the_repeating_question(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, site, _ = world
+    loop.once()
+    assert site.status is not None
+    assert site.status["series"] == {
+        "title": curriculum.SERIES,
+        "cue": curriculum.CUE,
+    }
+
+
+def test_anchors_require_base_when_model_changes(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, site, server = world
+    loop.once()
+    for item_id in site.items:
+        site.decide(item_id, "edited", "Mine.")
+    assert loop.once()["training"].startswith("started ")
+    meta = loop.inbox.folder / "anchors" / "meta.json"
+    saved = json.loads(meta.read_text())
+    saved["model_dir"] = "/old/4bit"
+    meta.write_text(json.dumps(saved))
+    server.training = None
+    server.serving = "adapter-1"
+    assert loop.anchors(loop.server() or {}) is None
+    server.serving = None
+    assert loop.anchors(loop.server() or {}) is not None
+    assert json.loads(meta.read_text())["model_dir"] == ""
+
+
+def test_partial_day_resume_tracks_cards_by_key(
+    world: tuple[Loop, FakeSite, FakeServer],
+) -> None:
+    loop, site, _ = world
+    loop.settings = Settings(
+        state=loop.settings.state, per_day=6, pending_cap=2
+    )
+    first = loop.once()
+    assert first["drafted"] == 2
+    loop.now = lambda: NOON + timedelta(days=1)
+    first_id = next(iter(site.items))
+    site.decide(first_id, "approved", "Sounds good.")
+    part1 = loop.once()
+    assert part1["drafted"] == 1
+    second_id = list(site.items)[1]
+    site.decide(second_id, "denied", "")
+    part2 = loop.once()
+    assert part2["drafted"] == 1
+    today = [
+        i
+        for i in loop.inbox.items().values()
+        if dataset.day_of(i.proposal.created_at, 2) == "2026-12-17"
+    ]
+    assert len(today) == 2
+    assert len({i.proposal.title for i in today}) == 2

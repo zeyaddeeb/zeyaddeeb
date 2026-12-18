@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Range } from "@/components/range";
 import { answer } from "./answer";
 import { bill, breakEven, span, words } from "./meat";
 import { Callout } from "./stick";
@@ -191,9 +192,8 @@ export function Bill() {
 					{readers === 1 ? "reader" : "readers"}
 					<span> · {name}</span>
 				</label>
-				<input
+				<Range
 					id="mc-readers"
-					type="range"
 					min={0}
 					max={stops.length - 1}
 					step={1}

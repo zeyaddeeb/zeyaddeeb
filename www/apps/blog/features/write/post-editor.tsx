@@ -1,16 +1,12 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { Post } from "@zeyaddeeb/db/schema";
-import { useState } from "react";
-import {
-	createPost,
-	deletePost,
-	type PostInput,
-	updatePost,
-} from "@/lib/actions/write";
+import { useForm } from "react-hook-form";
+import { createPost, deletePost, updatePost } from "@/lib/actions/write";
+import { type PostInput, postSchema } from "@/lib/write-schema";
 import {
 	DeleteButton,
-	ErrorAlert,
 	FormActions,
 	PageHeader,
 	type WriterUser,
@@ -46,13 +42,16 @@ interface PostEditorProps {
 }
 
 export function PostEditor({ user, post }: PostEditorProps) {
-	const [formData, setFormData] = useState<PostInput>(() =>
-		post ? toInput(post) : EMPTY_POST,
-	);
+	const form = useForm<PostInput>({
+		resolver: zodResolver(postSchema, undefined, { raw: true }),
+		defaultValues: post ? toInput(post) : EMPTY_POST,
+	});
 
 	const actions = useEditorActions({
-		save: () => (post ? updatePost(post.id, formData) : createPost(formData)),
-		savedHref: ({ slug }) => (formData.published ? `/posts/${slug}` : "/write"),
+		form,
+		save: (values) => (post ? updatePost(post.id, values) : createPost(values)),
+		savedHref: ({ slug }, { published }) =>
+			published ? `/posts/${slug}` : "/write",
 		remove: post ? () => deletePost(post.id) : undefined,
 		removedHref: "/posts",
 		noun: "post",
@@ -63,16 +62,11 @@ export function PostEditor({ user, post }: PostEditorProps) {
 			<div className="max-w-4xl mx-auto">
 				<PageHeader title={post ? "Edit Post" : "Write a Post"} user={user} />
 
-				<ErrorAlert error={actions.error} />
-
-				<form onSubmit={actions.submit} className="space-y-6">
-					<PostFormFields
-						formData={formData}
-						setFormData={setFormData}
-						autoSlug={!post}
-					/>
+				<form noValidate onSubmit={actions.submit} className="space-y-2">
+					<PostFormFields form={form} autoSlug={!post} />
 
 					<FormActions
+						error={actions.error}
 						isSubmitting={actions.isSubmitting}
 						submitLabel={post ? "Save Changes" : "Create Post"}
 						submittingLabel={post ? "Saving..." : "Creating..."}

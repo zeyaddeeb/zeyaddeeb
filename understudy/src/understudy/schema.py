@@ -172,7 +172,7 @@ class ChatRequest(BaseModel):
 
 
 class TrainSpec(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     data: Path
     iters: int = Field(default=200, ge=1)
@@ -186,8 +186,15 @@ class TrainSpec(BaseModel):
         default_factory=dict
     )
     replay_share: float = Field(default=0.4, ge=0.0, lt=1.0)
+    preference_weight: float = Field(default=0.0, ge=0.0, le=1.0)
     eval_batch_size: int = Field(default=1, ge=1)
     checkpoint_every: int = Field(default=25, ge=1)
+
+    @model_validator(mode="after")
+    def single_pairs(self) -> TrainSpec:
+        if self.preference_weight and self.batch_size != 1:
+            raise ValueError("paired training needs batch size 1")
+        return self
 
 
 class StatusCommand(BaseModel):
@@ -211,8 +218,20 @@ class RollbackCommand(BaseModel):
     cmd: Literal["rollback"]
 
 
+class SampleCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cmd: Literal["sample"] = "sample"
+    adapter: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    prompt: str = Field(min_length=1, max_length=16000)
+    limit: int = Field(default=256, ge=1, le=2048)
+
+
 Command = Annotated[
-    StatusCommand | TrainCommand | CancelCommand | RollbackCommand,
+    StatusCommand
+    | TrainCommand
+    | CancelCommand
+    | RollbackCommand
+    | SampleCommand,
     Field(discriminator="cmd"),
 ]
 

@@ -3,9 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
+import { FieldError } from "@/components/field-error";
 import { connectDevice, revokeDevice } from "@/lib/actions/understudy";
 import type { DeviceRow } from "@/lib/understudy/store";
-import { FieldError, Label, TextField } from "./controls";
+import { Label, TextField } from "./controls";
 import { type DeviceForm, deviceForm } from "./schemas";
 import { Ago } from "./time";
 

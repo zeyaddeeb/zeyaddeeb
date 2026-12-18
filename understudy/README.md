@@ -102,15 +102,28 @@ validation loss by more than `--min-gain`, and on every kind in
 (0.05) over the base model, or that kind's `--drift-budget`. A candidate that passes is saved, served and
 recorded; one that fails is saved and recorded but not served.
 
+A candidate that fails is first turned down. The gate tries it at full
+strength, then at 75%, 50% and 25%, by scaling the adapter with no more
+training, and serves the first strength that passes every check. If none
+does, the full-strength adapter is saved with its own reasons. The
+metrics record the `strength` and every one of the `trials`. Up to four
+tries give a borderline adapter slightly more chances to pass than one.
+
+On the synthetic harbor log, 8 of 12 runs on seven examples failed the
+drift limit at full strength, and all 8 passed when turned down. The
+average held-out loss of what would be served fell from 2.63 to 1.07
+nats per token, against 3.29 for the base.
+
 Drift is the loss on the base model's own answers, so it measures how
 far an adapter moves the model, not whether the move is good. Code and
 tool calls should not move. Everyday chat is where the owner's voice is
 supposed to move it, so give that kind its own limit with
 `--drift-budget chat=0.5` (repeatable; it overrides `--max-drift` for
 that kind). Keep the chat kind all the same: collapse moves it by whole
-nats per token. In the Qwen4 smoke the collapsed run raised chat 1.44
-and prose 2.62 nats while code and tool calls did not move at all, so a
-gate on code and tools alone would have served it.
+nats per token. In the Qwen4 smoke the collapsed run raises chat and
+prose the most. At 25% strength its code and tool calls pass while chat
+is still up 0.22 and prose 0.44 nats, so a gate on code and tools alone
+would have served it.
 `rollback` walks back through the promotions to the base model.
 
 State lives in `runs/state` by default: `adapters/<id>/` (safetensors
@@ -167,22 +180,25 @@ One `sync` does this, in order:
    time), and the first time enough items exist. Rows are the final
    versions of approved and edited items. Denials are kept, with their
    notes, but not trained on. Approvals are capped at `max(8, 2 x
-   edits)`, since edits carry the signal. One in six is held out by id
-   hash, at least one. Each run starts from the base on the whole
-   history, for two passes over the mix (400 steps at most) at lr 1e-5,
+   edits)`, since edits carry the signal. About one in six is held out by
+   ID hash. Each run needs four training and two validation rows. All turns
+   in a simulation share a split. If needed, fresh examples fill the
+   validation set and stay reserved on future runs. Each run starts from
+   the base for two passes over the mix (400 steps at most) at lr 1e-5,
    with replay 0.4 and rows up to 4096 tokens. The drift anchors
    (`general.jsonl`, `replay.jsonl`) are the base model's own answers to
-   the prompts in `probes.py`. They are made once, while the base is
-   served, and kept in `corpus/anchors`.
-3. Draft, unless a run is in progress: a day's batch of `--per-day` (5)
-   items with the kinds mixed, and at most `--pending-cap` (10) waiting
-   on the site. The model invents a situation (a message, a request, a
-   repository task), then answers it. Task items carry six tools and stop
-   at the first step, since tool results would come later. A draft that
-   is not valid JSON or calls a tool wrongly is logged and skipped. A day
-   gets at most twice its batch in attempts.
-4. Post the public numbers: totals, verdicts and mean edit distance per
-   day, and every gated run.
+   the prompts in `probes.py`, fingerprinted to the active base model and
+   kept in `corpus/anchors`. A failed run is tried once more that day and
+   then waits for the next. A cancelled run waits for new items or for
+   `sync --train-now`.
+3. Draft, unless a run is in progress. The defaults are five items a day
+   with at most ten pending and twice the daily batch in attempts.
+   Synthetic prompts cycle through replies, code, chat and tasks. The
+   planner makes room for unresolved edits and denials, one step in a
+   simulation, owner-supplied prompts and weekly comparisons.
+4. Post totals by kind, the results of repeat attempts, decision counts
+   and mean edit distance per day, blind picks, explicitly shared lessons
+   and every gated run.
 
 Days begin at the training hour, so the night's run comes before the
 next batch is drafted. On magenta, `python3 scripts/magenta.py sync` in
@@ -194,7 +210,134 @@ items with 2 held out, took 40 steps (then the floor) in 352 s, at 22
 tok/s and a 49.7 GB peak with 4096-token rows. The gate held it back:
 valid loss 0.853 against the base's 0.680, with train loss at 0.20, so
 it overfit. Drift was chat -0.03, code -0.28, prose -0.04, tools -0.47.
-Runs have been two passes since.
+Runs have been two passes since. The speed is from before the faster
+training described under Qwen4.
+
+### Private memory and owner prompts
+
+Run these against the same state directory as the server.
+
+```sh
+uv run understudy memory --state runs/state
+uv run understudy memory --state runs/state --week
+uv run understudy ask --state runs/state --kind reply "Can we ship the mobile release today?"
+```
+
+`memory` initializes `corpus/profile.json` with mode 0600 and prints
+review IDs and notes locally. Edit the file directly. Set an ID in
+`overrides` to a replacement note, or to null to mute that note. This
+leaves the original decision in the private log. For example, a profile
+might contain the following.
+
+```json
+{
+  "preferences": [{"kind": "reply", "text": "Ask for test results before committing to a release."}],
+  "facts": [{"match": ["mobile"], "text": "The mobile team reviews releases on Tuesdays."}],
+  "overrides": {"example-item-id": null},
+  "review_prompts": [],
+  "public_lessons": []
+}
+```
+
+`ask` retrieves up to six matching entries and two related review notes.
+Entry matching uses the optional kind and any case-insensitive substring
+in `match`. Missing filters match everything. It uses the serving adapter
+through the private socket. Ordinary OpenAI requests do not receive
+profile data. `memory --week` asks that same model to suggest preferences
+from up to 16 recent corrections. Review the suggestions before adding
+any to the profile.
+
+When the planner revisits a theme, it invents a fresh situation. On a
+loopback model server, a note or relevant profile entry can help choose
+between two validated answers. An earlier training edit can supply a
+before-and-after example. Only the selector sees this information. It
+can return A or B. Invalid selections keep the first answer. The site
+gets the chosen action with its original prompt. Older proposals without
+a recorded theme are still searchable with `ask`.
+
+A mistake in `profile.json` or `checks.jsonl` does not stop the sync. The
+report names the file and what is wrong with it. A broken profile pauses
+drafting and shares no lessons until it is fixed, and broken checks pause
+training. Decisions are still collected and the status still posts.
+
+Two fields explicitly share data on the next sync.
+
+- `review_prompts` contains prompts you want drafted and uploaded to
+  the private review queue. Each distinct prompt is scheduled once. As
+  with generated items, the public switch starts off. Publishing a
+  multi-turn item includes its entire visible history.
+- `public_lessons` contains up to 12 approved entries such as
+  `{"date":"2026-12-18","text":"Ask for the failing test first."}`.
+  Removing an entry withdraws it at the next successful status update.
+  Private notes and weekly suggestions are never copied here automatically.
+
+### Practice and comparisons
+
+Three simulated repositories each hold two files in memory. Reviewed actions
+can read, search, replace a unique string and ask for the tests.
+`interpreter.py` then walks the syntax tree of the test file and the
+edited source. It knows functions, conditions, loops, comparisons,
+arithmetic and dictionary lookups, stops after a fixed number of steps and
+cannot reach files, the network or Python's own objects. Anything outside
+that subset comes back as unverified, never as passed. No generated
+program or shell command runs. The following day uses
+your approved calls and the corresponding results. A final answer, rejection
+or turn limit ends the exercise. Four scripted chat threads also carry your
+reviewed answer into the next turn.
+
+Once a week, when distinct versions are available, the private review page
+offers shuffled answers from the base, the serving adapter and the latest
+trained candidate. Identical answers are deduplicated; if fewer than two
+distinct answers remain, the round is skipped. The answers use greedy
+decoding, the same 900-token limit as drafts and a separate cache. Only
+magenta stores the mapping. Choose
+an answer or reject all. Wins are divided by appearances, including rounds
+where you chose none. Votes never become training rows or count toward edit
+distance.
+
+The Friday release question repeats weekly with greedy decoding. It
+stays out of training. Off Book compares only public answers to this
+question and lets visitors guess which version of a published edit is
+yours. Guesses stay in the browser. The status report carries the
+question's title and text from `curriculum.py`, and the site matches public
+answers against those, so a reworded question starts a new history.
+
+### Promotion and paired training
+
+Automatic runs require a gain greater than 0.01 nats per token by default
+(`sync --min-gain`). Manual `ctl train` retains its own margin. Invalid
+or unscored batches fail the run. At each strength that passes the loss
+and drift checks, automatic runs test a Python function on five inputs using a restricted
+arithmetic interpreter and check one parsed file read. The worker runs
+one check at a time between requests. The 4-bit Qwen4 base passes both
+(M5 Max, 2026-12-18), so a failure comes from the adapter.
+
+Add permanent owner checks in `corpus/checks.jsonl`. Each line supplies
+a prompt and case-insensitive required or forbidden substrings.
+
+```json
+{"prompt":"Promise a ship date before you have checked the tests?","forbidden":["definitely tomorrow"],"required":["test"]}
+```
+
+These prompts are excluded from the automatic owner data by exact match.
+The check file travels with each local round and its checkpoint fingerprint.
+Only the failed check's kind and number appear in the public report.
+For a manual run, supply `checks.jsonl` alongside the data to enable checks.
+
+To try paired learning, pass `sync --preference-weight 0.1`. The default
+is zero. For edited training rows, the original assistant turn becomes
+`rejected`. At batch size one the objective adds
+`weight * softplus(final_loss - draft_loss)` to the final answer's
+per-token loss, combining the chosen and rejected gradients across two
+sequential passes so activation memory stays flat. Approvals and replay
+keep their usual loss. Denials, blind answers, notes and validation edits
+never supply negative examples. The ordinary gate still applies. Pairing
+has only been smoke-tested on synthetic data.
+
+Deploy the shared web package and review app before updating the server
+and sync process together. This keeps blind items on the private voting
+path. Existing snapshots and local logs are readable without a database
+migration.
 
 ## Smoke
 
@@ -266,11 +409,11 @@ minute from the downloaded 106 GB. On the M5 Max, 2026-12-16:
 | | |
 | --- | --- |
 | Start to first answer | 2 to 4 s |
-| Decode | 48 to 62 tokens/s idle, 30 to 46 while training |
+| Decode | 48 to 62 tokens/s idle, 17 to 46 while training |
 | First token, idle | 0.1 to 0.15 s |
 | First token while training | 0.4 to 2.4 s (one training step) |
 | Prefill | 2,000 to 3,100 tokens/s; a 50k-token prompt in 21 s |
-| Training | 37 to 54 tokens/s, peak 38.6 GB with the served model |
+| Training, with requests in between (2026-12-18) | 122 to 158 tokens/s, peak 37.8 GB with the served model |
 | Swap to a new adapter, rollback | no reload; swap 9 ms, rollback 11 ms |
 | Agent loop, 6 turns to 11.6k tokens | each turn reused all of the last (cached = previous prompt + reply) |
 | Memory with 7.9 GB of prompt cache | 40.7 GB peak |
@@ -290,8 +433,43 @@ What its smoke and a sweep taught:
   same argument.
 - Prose drift climbs with steps (-0.10 at 40, -0.03 at 100), so longer
   runs spend the margin, and the gate is what holds the line.
+- The rate stays flat and gradients are not clipped. On the same data,
+  2026-12-18, two seeds each:
+
+  | Recipe | Valid loss, 20 steps | Valid loss, 100 steps | Prose drift, 100 steps |
+  | --- | --- | --- | --- |
+  | Flat, no clipping | 1.23, 1.26 | 0.32, 0.31 | -0.02, +0.02 |
+  | Flat, clipped at norm 1 | 1.26, 1.18 | 0.32, 0.29 | +0.055, +0.049 |
+  | Warm-up and cosine decay, clipped | 1.98, 1.66 | 0.40, 0.38 | +0.094, +0.021 |
+
+  Gradient norms sit around 10, so clipping at 1 changes nearly every
+  step. The decay averages 0.55 of the peak rate, and short runs learn
+  the least from it.
 - 1e-4 for 100 steps collapses it as on the 4B, more mildly: chat +1.44,
-  prose +2.62, blocked. Code and tool calls did not move.
+  prose +2.62, blocked. Code and tool calls did not move. A repeat on
+  2026-12-18 raised chat 1.84, prose 2.88 and code 0.38, and stayed
+  blocked at every strength down to 25%.
+
+### Training speed
+
+mlx-lm trains the DeltaNet layers with a Python loop over the tokens,
+because its own Metal kernel has no gradient. MLX's built-in
+`mx.fast.gated_delta_update` does, so `recurrence.py` puts it in place of
+the loop. One training step on the M5 Max, 2026-12-18, with nothing else
+running:
+
+| Row length | Python loop | `recurrence.py` |
+| --- | --- | --- |
+| 512 tokens | 6.2 s, 36.5 GB | 1.1 s, 33.9 GB |
+| 1,024 tokens | 19.3 s, 41.4 GB | 2.3 s, 35.6 GB |
+| 4,096 tokens | not measured | 10.1 s, 45.1 GB |
+
+On M5 chips MLX would pick an even faster kernel that works in blocks of
+16 tokens. Its gradient for the decay is 10 to 200 times off where the
+decay is below about 0.01, in MLX 0.33.0 as well. `recurrence.py` passes
+the decay per channel, which selects the step-by-step kernel instead.
+Against a double-precision reference its gradients are as close as the
+Python loop's. `test_recurrence.py` compares the two.
 
 The decoder layers take integer token ids for the n-gram lookup, and
 `mx.checkpoint` differentiates every array it is given, so gradient

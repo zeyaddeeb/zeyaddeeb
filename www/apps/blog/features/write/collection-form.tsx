@@ -1,171 +1,209 @@
 "use client";
 
 import { GRID_SIZES } from "@zeyaddeeb/db/collection-options";
-import { useState } from "react";
+import { useId } from "react";
+import { Controller, type UseFormReturn, useFormState } from "react-hook-form";
 import { getTypeLabel, ITEM_TYPES } from "@/components/collection-type-icon";
-import type { CollectionItemInput } from "@/lib/actions/write";
-import { generateSlug } from "@/lib/slug";
+import { ColorField } from "@/components/color-field";
 import {
-	CheckboxInput,
-	ColorPicker,
-	NumberInput,
-	SelectInput,
+	errorId,
+	FormField,
 	TextAreaInput,
 	TextInput,
-} from "./form-inputs";
+} from "@/components/form-field";
+import { Listbox } from "@/components/listbox";
+import { Switch } from "@/components/switch";
+import { generateSlug } from "@/lib/slug";
+import type { CollectionItemInput } from "@/lib/write-schema";
+
+const TYPES = ITEM_TYPES.map((value) => ({
+	value,
+	label: getTypeLabel(value),
+}));
+
+const SIZES = GRID_SIZES.map((value) => ({
+	value,
+	label: value.charAt(0).toUpperCase() + value.slice(1),
+}));
+
+type TextName = Exclude<
+	keyof CollectionItemInput,
+	"type" | "gridSize" | "featured" | "published"
+>;
 
 interface CollectionFormFieldsProps {
-	formData: CollectionItemInput;
-	setFormData: React.Dispatch<React.SetStateAction<CollectionItemInput>>;
-	initialTags: string[];
+	form: UseFormReturn<CollectionItemInput>;
 	autoSlug?: boolean;
 }
 
 export function CollectionFormFields({
-	formData,
-	setFormData,
-	initialTags,
-	autoSlug,
+	form,
+	autoSlug = false,
 }: CollectionFormFieldsProps) {
-	const [tagsInput, setTagsInput] = useState(initialTags.join(", "));
+	const ids = useId();
+	const { control, register, setValue } = form;
+	const { defaultValues, dirtyFields, errors, isSubmitted } = useFormState({
+		control,
+	});
 
-	const handleTitleChange = (title: string) =>
-		setFormData((prev) => ({
-			...prev,
-			title,
-			slug: autoSlug && !prev.slug ? generateSlug(title) : prev.slug,
-		}));
+	const text = (name: TextName, onChange?: (value: string) => void) => ({
+		...register(name, {
+			onChange: (event) => onChange?.(event.target.value),
+		}),
+		defaultValue: defaultValues?.[name],
+		error: errors[name]?.message,
+	});
 
-	const handleTagsChange = (value: string) => {
-		setTagsInput(value);
-
-		const tags = value
-			.split(",")
-			.map((tag) => tag.trim())
-			.filter(Boolean);
-
-		setFormData((prev) => ({ ...prev, tags }));
+	const followTitle = (title: string) => {
+		if (autoSlug && !dirtyFields.slug)
+			setValue("slug", generateSlug(title), { shouldValidate: isSubmitted });
 	};
 
 	return (
 		<>
 			<div className="grid grid-cols-2 gap-4">
-				<SelectInput
-					label="Type"
-					value={formData.type}
-					onChange={(type) => setFormData((prev) => ({ ...prev, type }))}
-					options={ITEM_TYPES}
-					getOptionLabel={getTypeLabel}
+				<Controller
+					control={control}
+					name="type"
+					render={({ field }) => (
+						<FormField id={`${ids}-type`} label="Type">
+							<Listbox
+								id={`${ids}-type`}
+								label="Type"
+								placeholder="Type"
+								size="large"
+								options={TYPES}
+								value={field.value}
+								onChange={field.onChange}
+							/>
+						</FormField>
+					)}
 				/>
 
-				<SelectInput
-					label="Grid Size"
-					value={formData.gridSize}
-					onChange={(gridSize) =>
-						setFormData((prev) => ({ ...prev, gridSize }))
-					}
-					options={GRID_SIZES}
+				<Controller
+					control={control}
+					name="gridSize"
+					render={({ field }) => (
+						<FormField id={`${ids}-size`} label="Grid Size">
+							<Listbox
+								id={`${ids}-size`}
+								label="Grid Size"
+								placeholder="Grid Size"
+								size="large"
+								options={SIZES}
+								value={field.value}
+								onChange={field.onChange}
+							/>
+						</FormField>
+					)}
 				/>
 			</div>
 
 			<TextInput
+				{...text("title", followTitle)}
 				label="Title"
-				value={formData.title}
-				onChange={handleTitleChange}
 				placeholder="Item title"
 				required
 			/>
 
 			<TextInput
+				{...text("slug")}
 				label="Slug"
-				value={formData.slug}
-				onChange={(slug) => setFormData((prev) => ({ ...prev, slug }))}
 				placeholder="item-slug"
 				required
 			/>
 
 			<TextAreaInput
+				{...text("description")}
 				label="Description"
-				value={formData.description || ""}
-				onChange={(description) =>
-					setFormData((prev) => ({ ...prev, description }))
-				}
 				placeholder="Brief description"
 			/>
 
 			<TextInput
+				{...text("url")}
 				label="URL"
-				value={formData.url || ""}
-				onChange={(url) => setFormData((prev) => ({ ...prev, url }))}
 				placeholder="https://example.com"
-				type="url"
+				inputMode="url"
 			/>
 
 			<TextInput
+				{...text("imageUrl")}
 				label="Image URL"
-				value={formData.imageUrl || ""}
-				onChange={(imageUrl) => setFormData((prev) => ({ ...prev, imageUrl }))}
 				placeholder="https://example.com/image.jpg"
-				type="url"
+				inputMode="url"
 			/>
 
-			<div className="grid grid-cols-2 gap-4">
-				<ColorPicker
-					label="Accent Color"
-					value={formData.accentColor || ""}
-					onChange={(accentColor) =>
-						setFormData((prev) => ({ ...prev, accentColor }))
-					}
+			<div className="grid grid-cols-[5fr_3fr] gap-4 sm:grid-cols-2">
+				<Controller
+					control={control}
+					name="accentColor"
+					render={({ field, fieldState }) => (
+						<FormField
+							id={`${ids}-color`}
+							label="Accent Color"
+							error={fieldState.error?.message}
+						>
+							<ColorField
+								ref={field.ref}
+								id={`${ids}-color`}
+								label="Accent Color"
+								value={field.value}
+								onChange={field.onChange}
+								onBlur={field.onBlur}
+								placeholder="#ff6b6b"
+								invalid={fieldState.invalid}
+								describedBy={errorId(`${ids}-color`)}
+							/>
+						</FormField>
+					)}
 				/>
 
-				<NumberInput
+				<TextInput
+					{...text("displayOrder")}
 					label="Display Order"
-					value={formData.displayOrder || 0}
-					onChange={(displayOrder) =>
-						setFormData((prev) => ({ ...prev, displayOrder }))
-					}
+					placeholder="0"
+					inputMode="numeric"
 				/>
 			</div>
 
 			<TextInput
+				{...text("tags")}
 				label="Tags (comma-separated)"
-				value={tagsInput}
-				onChange={handleTagsChange}
 				placeholder="design, inspiration, tech"
 			/>
 
 			<TextAreaInput
+				{...text("metadata")}
 				label="Metadata (JSON)"
-				value={JSON.stringify(formData.metadata || {}, null, 2)}
-				onChange={(value) => {
-					try {
-						const parsed = JSON.parse(value || "{}");
-
-						setFormData((prev) => ({ ...prev, metadata: parsed }));
-					} catch {
-						console.warn("Invalid JSON in metadata");
-					}
-				}}
 				placeholder='{"key": "value"}'
-				rows={6}
-				className="font-mono text-sm"
+				minRows={6}
+				spellCheck={false}
+				mono
 			/>
 
-			<div className="flex items-center gap-6">
-				<CheckboxInput
-					label="Featured"
-					checked={formData.featured || false}
-					onChange={(featured) =>
-						setFormData((prev) => ({ ...prev, featured }))
-					}
+			<div className="flex items-center gap-6 pt-2">
+				<Controller
+					control={control}
+					name="featured"
+					render={({ field }) => (
+						<Switch
+							label="Featured"
+							checked={field.value}
+							onChange={field.onChange}
+						/>
+					)}
 				/>
 
-				<CheckboxInput
-					label="Published"
-					checked={formData.published || false}
-					onChange={(published) =>
-						setFormData((prev) => ({ ...prev, published }))
-					}
+				<Controller
+					control={control}
+					name="published"
+					render={({ field }) => (
+						<Switch
+							label="Published"
+							checked={field.value}
+							onChange={field.onChange}
+						/>
+					)}
 				/>
 			</div>
 		</>

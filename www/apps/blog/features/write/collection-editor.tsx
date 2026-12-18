@@ -1,18 +1,22 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import type { CollectionItem } from "@zeyaddeeb/db/schema";
 import { useState } from "react";
+import { useForm } from "react-hook-form";
 import {
-	type CollectionItemInput,
 	createCollectionItem,
 	deleteCollectionItem,
 	updateCollectionItem,
 } from "@/lib/actions/write";
+import {
+	type CollectionItemInput,
+	collectionItemSchema,
+} from "@/lib/write-schema";
 import { CollectionFormFields } from "./collection-form";
 import { CollectionPreview } from "./collection-preview";
 import {
 	DeleteButton,
-	ErrorAlert,
 	FormActions,
 	PageHeader,
 	PreviewToggle,
@@ -30,12 +34,18 @@ const EMPTY_ITEM: CollectionItemInput = {
 	thumbnailUrl: "",
 	accentColor: "",
 	gridSize: "medium",
-	displayOrder: 0,
-	metadata: {},
-	tags: [],
+	displayOrder: "0",
+	metadata: "",
+	tags: "",
 	featured: false,
 	published: false,
 };
+
+function metadataText(metadata: CollectionItem["metadata"]) {
+	return metadata && Object.keys(metadata).length > 0
+		? JSON.stringify(metadata, null, 2)
+		: "";
+}
 
 function toInput(item: CollectionItem): CollectionItemInput {
 	return {
@@ -48,9 +58,9 @@ function toInput(item: CollectionItem): CollectionItemInput {
 		thumbnailUrl: item.thumbnailUrl || "",
 		accentColor: item.accentColor || "",
 		gridSize: item.gridSize || "medium",
-		displayOrder: item.displayOrder || 0,
-		metadata: { ...item.metadata },
-		tags: item.tags || [],
+		displayOrder: String(item.displayOrder ?? 0),
+		metadata: metadataText(item.metadata),
+		tags: item.tags?.join(", ") ?? "",
 		featured: item.featured,
 		published: item.published,
 	};
@@ -64,15 +74,17 @@ interface CollectionEditorProps {
 export function CollectionEditor({ user, item }: CollectionEditorProps) {
 	const [showPreview, setShowPreview] = useState(false);
 
-	const [formData, setFormData] = useState<CollectionItemInput>(() =>
-		item ? toInput(item) : EMPTY_ITEM,
-	);
+	const form = useForm<CollectionItemInput>({
+		resolver: zodResolver(collectionItemSchema, undefined, { raw: true }),
+		defaultValues: item ? toInput(item) : EMPTY_ITEM,
+	});
 
 	const actions = useEditorActions({
-		save: () =>
+		form,
+		save: (values) =>
 			item
-				? updateCollectionItem(item.id, formData)
-				: createCollectionItem(formData),
+				? updateCollectionItem(item.id, values)
+				: createCollectionItem(values),
 		savedHref: ({ slug }) => `/library/${slug}`,
 		remove: item ? () => deleteCollectionItem(item.id) : undefined,
 		removedHref: "/library",
@@ -93,18 +105,12 @@ export function CollectionEditor({ user, item }: CollectionEditorProps) {
 					}
 				/>
 
-				<ErrorAlert error={actions.error} />
-
 				<div className={`grid gap-8 ${showPreview ? "lg:grid-cols-2" : ""}`}>
-					<form onSubmit={actions.submit} className="space-y-6">
-						<CollectionFormFields
-							formData={formData}
-							setFormData={setFormData}
-							initialTags={item?.tags ?? []}
-							autoSlug={!item}
-						/>
+					<form noValidate onSubmit={actions.submit} className="space-y-2">
+						<CollectionFormFields form={form} autoSlug={!item} />
 
 						<FormActions
+							error={actions.error}
 							isSubmitting={actions.isSubmitting}
 							submitLabel={item ? "Save Changes" : "Create Item"}
 							submittingLabel={item ? "Saving..." : "Creating..."}
@@ -121,7 +127,7 @@ export function CollectionEditor({ user, item }: CollectionEditorProps) {
 						/>
 					</form>
 
-					{showPreview && <CollectionPreview formData={formData} />}
+					{showPreview && <CollectionPreview control={form.control} />}
 				</div>
 			</div>
 		</main>

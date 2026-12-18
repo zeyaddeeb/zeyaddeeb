@@ -1,9 +1,17 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { PostInput } from "@/lib/actions/write";
+import { useId } from "react";
+import { Controller, type UseFormReturn, useFormState } from "react-hook-form";
+import {
+	errorId,
+	FormField,
+	labelId,
+	TextInput,
+} from "@/components/form-field";
+import { Switch } from "@/components/switch";
 import { generateSlug } from "@/lib/slug";
-import { CheckboxInput, FormField, TextInput } from "./form-inputs";
+import type { PostInput } from "@/lib/write-schema";
 
 const MarkdownEditor = dynamic(
 	() =>
@@ -11,78 +19,105 @@ const MarkdownEditor = dynamic(
 	{
 		ssr: false,
 		loading: () => (
-			<div className="h-125 bg-neutral-900 rounded-lg animate-pulse" />
+			<div className="h-144 bg-neutral-900 rounded-lg animate-pulse" />
 		),
 	},
 );
 
+type TextName = "title" | "slug" | "excerpt" | "coverImage";
+
 interface PostFormFieldsProps {
-	formData: PostInput;
-	setFormData: React.Dispatch<React.SetStateAction<PostInput>>;
+	form: UseFormReturn<PostInput>;
 	autoSlug?: boolean;
 }
 
 export function PostFormFields({
-	formData,
-	setFormData,
-	autoSlug,
+	form,
+	autoSlug = false,
 }: PostFormFieldsProps) {
-	const handleTitleChange = (title: string) =>
-		setFormData((prev) => ({
-			...prev,
-			title,
-			slug: autoSlug && !prev.slug ? generateSlug(title) : prev.slug,
-		}));
+	const contentId = useId();
+	const { control, register, setValue } = form;
+	const { defaultValues, dirtyFields, errors, isSubmitted } = useFormState({
+		control,
+	});
+
+	const text = (name: TextName, onChange?: (value: string) => void) => ({
+		...register(name, {
+			onChange: (event) => onChange?.(event.target.value),
+		}),
+		defaultValue: defaultValues?.[name],
+		error: errors[name]?.message,
+	});
+
+	const followTitle = (title: string) => {
+		if (autoSlug && !dirtyFields.slug)
+			setValue("slug", generateSlug(title), { shouldValidate: isSubmitted });
+	};
 
 	return (
 		<>
 			<TextInput
+				{...text("title", followTitle)}
 				label="Title"
-				value={formData.title}
-				onChange={handleTitleChange}
 				placeholder="Post title"
 				required
 			/>
 
 			<TextInput
+				{...text("slug")}
 				label="Slug"
-				value={formData.slug}
-				onChange={(slug) => setFormData((prev) => ({ ...prev, slug }))}
 				placeholder="post-slug"
 				required
 			/>
 
 			<TextInput
+				{...text("excerpt")}
 				label="Excerpt"
-				value={formData.excerpt || ""}
-				onChange={(excerpt) => setFormData((prev) => ({ ...prev, excerpt }))}
 				placeholder="Brief description of the post"
 			/>
 
 			<TextInput
+				{...text("coverImage")}
 				label="Cover Image URL"
-				value={formData.coverImage || ""}
-				onChange={(coverImage) =>
-					setFormData((prev) => ({ ...prev, coverImage }))
-				}
 				placeholder="https://example.com/image.jpg"
-				type="url"
+				inputMode="url"
 			/>
 
-			<FormField label="Content" htmlFor="content" required>
-				<MarkdownEditor
-					value={formData.content}
-					onChange={(content) => setFormData((prev) => ({ ...prev, content }))}
-					placeholder="Write your post content here..."
-				/>
-			</FormField>
+			<Controller
+				control={control}
+				name="content"
+				render={({ field, fieldState }) => (
+					<FormField
+						id={contentId}
+						label="Content"
+						error={fieldState.error?.message}
+						labelOnly
+						required
+					>
+						<MarkdownEditor
+							ref={field.ref}
+							value={field.value}
+							onChange={field.onChange}
+							onBlur={field.onBlur}
+							placeholder="Write your post content here..."
+							labelledBy={labelId(contentId)}
+							describedBy={errorId(contentId)}
+							invalid={fieldState.invalid}
+						/>
+					</FormField>
+				)}
+			/>
 
-			<CheckboxInput
-				label="Publish immediately"
-				checked={formData.published}
-				onChange={(published) =>
-					setFormData((prev) => ({ ...prev, published }))
-				}
+			<Controller
+				control={control}
+				name="published"
+				render={({ field }) => (
+					<Switch
+						label="Publish immediately"
+						checked={field.value}
+						onChange={field.onChange}
+					/>
+				)}
 			/>
 		</>
 	);

@@ -1,3 +1,4 @@
+import { Range } from "@/components/range";
 import { money, mw } from "./format";
 import type { Play, View } from "./game";
 import {
@@ -249,10 +250,11 @@ export function Controls({
 		<div className="cc-controls">
 			<label className="cc-slider">
 				<span>
-					Latency limit <output>{play.latency} ms</output>
+					Latency limit <b>{play.latency} ms</b>
 				</span>
-				<input
-					type="range"
+				<Range
+					aria-label="Latency limit"
+					aria-valuetext={`${play.latency} ms`}
 					min={10}
 					max={200}
 					step={5}
@@ -267,10 +269,11 @@ export function Controls({
 			</label>
 			<label className="cc-slider">
 				<span>
-					Demand <output>×{play.demand.toFixed(2)}</output>
+					Demand <b>×{play.demand.toFixed(2)}</b>
 				</span>
-				<input
-					type="range"
+				<Range
+					aria-label="Demand"
+					aria-valuetext={`${play.demand.toFixed(2)} times`}
 					min={0.5}
 					max={2}
 					step={0.05}

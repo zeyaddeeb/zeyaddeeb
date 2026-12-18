@@ -10,42 +10,14 @@ import {
 	post,
 } from "@zeyaddeeb/db";
 import {
-	COLLECTION_ITEM_TYPES,
-	GRID_SIZES,
-} from "@zeyaddeeb/db/collection-options";
-import { z } from "zod";
+	type CollectionItemInput,
+	collectionItemSchema,
+	type PostInput,
+	postSchema,
+} from "@/lib/write-schema";
 import { asAdmin } from "./admin";
 import { fail, firstIssue, ok, type WriteResult } from "./result";
 
-const postSchema = z.object({
-	title: z.string().min(1, "Title is required"),
-	slug: z.string().min(1, "Slug is required"),
-	content: z.string().min(1, "Content is required"),
-	excerpt: z.string().optional(),
-	coverImage: z.string().optional(),
-	published: z.boolean().default(false),
-	publishedAt: z.date().optional().nullable(),
-});
-
-const collectionItemSchema = z.object({
-	type: z.enum(COLLECTION_ITEM_TYPES),
-	title: z.string().min(1, "Title is required"),
-	slug: z.string().min(1, "Slug is required"),
-	description: z.string().optional().nullable(),
-	url: z.string().optional().nullable(),
-	imageUrl: z.string().optional().nullable(),
-	thumbnailUrl: z.string().optional().nullable(),
-	accentColor: z.string().optional().nullable(),
-	gridSize: z.enum(GRID_SIZES).default("medium"),
-	displayOrder: z.number().default(0),
-	metadata: z.record(z.string(), z.unknown()).optional().nullable(),
-	tags: z.array(z.string()).default([]),
-	featured: z.boolean().default(false),
-	published: z.boolean().default(false),
-});
-
-export type PostInput = z.infer<typeof postSchema>;
-export type CollectionItemInput = z.infer<typeof collectionItemSchema>;
 export type Written = { id: string; slug: string };
 
 const adminPostColumns = {
@@ -74,8 +46,8 @@ export type AdminCollectionRow = Pick<
 	keyof typeof adminCollectionColumns
 >;
 
-const DUPLICATE_POST = "A post with this slug already exists";
-const DUPLICATE_ITEM = "A collection item with this slug already exists";
+const DUPLICATE_POST = "Another post already uses this slug";
+const DUPLICATE_ITEM = "Another item already uses this slug";
 
 export async function createPost(
 	input: PostInput,
@@ -106,24 +78,24 @@ export async function createPost(
 
 export async function updatePost(
 	id: string,
-	input: Partial<PostInput>,
+	input: PostInput,
 ): Promise<WriteResult<Written>> {
 	return asAdmin(
 		"Failed to update post",
 		async () => {
-			const parsed = postSchema.partial().safeParse(input);
+			const parsed = postSchema.safeParse(input);
 
 			if (!parsed.success) return fail(firstIssue(parsed.error));
 
 			const changes = { ...parsed.data, updatedAt: new Date() };
 
-			if (parsed.data.published && !parsed.data.publishedAt) {
+			if (changes.published && !changes.publishedAt) {
 				const [existing] = await db
 					.select({ publishedAt: post.publishedAt })
 					.from(post)
 					.where(eq(post.id, id));
 
-				if (!existing?.publishedAt) changes.publishedAt = new Date();
+				changes.publishedAt = existing?.publishedAt ?? new Date();
 			}
 
 			const [updated] = await db
@@ -193,12 +165,12 @@ export async function createCollectionItem(
 
 export async function updateCollectionItem(
 	id: string,
-	input: Partial<CollectionItemInput>,
+	input: CollectionItemInput,
 ): Promise<WriteResult<Written>> {
 	return asAdmin(
 		"Failed to update collection item",
 		async () => {
-			const parsed = collectionItemSchema.partial().safeParse(input);
+			const parsed = collectionItemSchema.safeParse(input);
 
 			if (!parsed.success) return fail(firstIssue(parsed.error));
 

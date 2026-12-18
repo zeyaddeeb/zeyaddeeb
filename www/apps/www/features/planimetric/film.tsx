@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Range } from "@/components/range";
 import { ReservedText } from "@/components/reserved-text";
 import { after, glide, type Tops, topsOf } from "@/lib/glide";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
@@ -511,9 +512,8 @@ export function Film() {
 						</span>
 						<label className="film-scrub">
 							<span className="sr-only">Scrub the scene in seconds</span>
-							<input
-								type="range"
-								min="0"
+							<Range
+								min={0}
 								max={total}
 								step="0.1"
 								value={time}

@@ -19,14 +19,11 @@ import {
 	useWatch,
 } from "react-hook-form";
 import type { z } from "zod";
-import {
-	FieldError,
-	Label,
-	Listbox,
-	Switch,
-	TextArea,
-	TextField,
-} from "./controls";
+import { FieldError } from "@/components/field-error";
+import { Listbox } from "@/components/listbox";
+import { Switch } from "@/components/switch";
+import { TextArea } from "@/components/text-area";
+import { Label, TextField } from "./controls";
 import { Thread, ToolList } from "./situation";
 
 type Schema = ReturnType<typeof decisionFor>;
@@ -71,7 +68,66 @@ interface ItemFormProps {
 	onDecide: (values: Output, input: Values) => void;
 }
 
-export function ItemForm({ item, restore, onDecide }: ItemFormProps) {
+export function ItemForm(props: ItemFormProps) {
+	return props.item.model === "blind" ? (
+		<BlindVote {...props} />
+	) : (
+		<EditForm {...props} />
+	);
+}
+
+function BlindVote({ item, restore, onDecide }: ItemFormProps) {
+	const vote = (answer?: string) => {
+		const values: Output = {
+			verdict: answer ? "accept" : "deny",
+			final: { content: answer ?? "", toolCalls: [] },
+			note: answer ? "" : "None of these",
+			public: false,
+		};
+		onDecide(values, values);
+	};
+	return (
+		<section className="space-y-5">
+			<h2 className="text-xl font-semibold">Which would you send?</h2>
+			<Thread messages={item.context.filter((m) => m.role === "user")} />
+			<p className="text-sm text-neutral-400">
+				Same prompt, shuffled answers. Only the vote counts toward the
+				comparison. These answers stay out of training and the public book.
+			</p>
+			{item.context
+				.filter((m) => m.role === "assistant")
+				.map((m) => (
+					<button
+						type="button"
+						key={m.author}
+						onClick={() => vote(m.content)}
+						className="block w-full rounded-lg border border-neutral-700 p-5 text-left hover:border-white focus-visible:border-white"
+					>
+						<span className="block text-xs font-medium text-neutral-400">
+							Choose {m.author}
+						</span>
+						<span className="mt-2 block whitespace-pre-wrap break-words">
+							{m.content}
+						</span>
+					</button>
+				))}
+			<button
+				type="button"
+				className="rounded-lg border border-neutral-700 px-4 py-2 text-sm hover:border-white"
+				onClick={() => vote()}
+			>
+				None of these
+			</button>
+			{restore && (
+				<p role="alert" className="text-sm text-red-400">
+					{restore.message}
+				</p>
+			)}
+		</section>
+	);
+}
+
+function EditForm({ item, restore, onDecide }: ItemFormProps) {
 	const schema = useMemo(() => decisionFor(item.tools), [item.tools]);
 	const defaults: Values = {
 		verdict: "accept",
@@ -227,13 +283,17 @@ export function ItemForm({ item, restore, onDecide }: ItemFormProps) {
 					<TextArea
 						id={`${ids}-note`}
 						minRows={2}
-						placeholder="Why. Kept as a lesson for the next draft; needed to deny."
+						placeholder="What should change next time? Required to deny."
 						aria-invalid={Boolean(errors.note) || undefined}
 						aria-describedby={`${ids}-note-error`}
 						defaultValue={initial.note}
 						{...form.register("note")}
 					/>
 					<FieldError id={`${ids}-note-error`} message={errors.note?.message} />
+					<p className="text-xs text-neutral-400">
+						Private feedback. On a similar topic, magenta can use it to choose
+						between drafts.
+					</p>
 				</div>
 
 				<Controller
@@ -244,7 +304,11 @@ export function ItemForm({ item, restore, onDecide }: ItemFormProps) {
 							checked={field.value}
 							onChange={field.onChange}
 							label="Show it on the public page"
-							hint="The situation, the draft and your final version become public. Off by default."
+							hint={
+								item.context.some((m) => m.role === "assistant")
+									? "Publishes the full thread, including earlier answers and simulated results, plus this draft and your final version."
+									: "The situation, the draft and your final version become public. Off by default."
+							}
 						/>
 					)}
 				/>

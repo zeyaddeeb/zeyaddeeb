@@ -1,3 +1,4 @@
+import { Range } from "@/components/range";
 import { money, ms, mw } from "./format";
 import type { GridPlay } from "./grid-game";
 import type { GridNames } from "./grid-levels";
@@ -157,10 +158,11 @@ export function GridControls({
 		<div className="cc-controls">
 			<label className="cc-slider">
 				<span>
-					Demand <output>×{play.demand.toFixed(2)}</output>
+					Demand <b>×{play.demand.toFixed(2)}</b>
 				</span>
-				<input
-					type="range"
+				<Range
+					aria-label="Demand"
+					aria-valuetext={`${play.demand.toFixed(2)} times`}
 					min={0.5}
 					max={1.5}
 					step={0.05}

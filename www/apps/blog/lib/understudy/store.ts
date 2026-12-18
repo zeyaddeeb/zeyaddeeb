@@ -10,6 +10,7 @@ import {
 	inArray,
 	isNotNull,
 	isNull,
+	sql,
 	type UnderstudyItem,
 	understudyDevice,
 	understudyItem,
@@ -30,6 +31,7 @@ import {
 	status,
 	toolSpec,
 	VERDICTS,
+	validVote,
 	verdictOf,
 } from "@zeyaddeeb/understudy";
 import { z } from "zod";
@@ -141,7 +143,15 @@ export async function decide(
 		};
 
 	const decision = parsed.data;
-	const verdict = verdictOf(decision, draft);
+	if (row.model === "blind" && !validVote(asProposal(row).context, decision))
+		return {
+			ok: false,
+			error: "Choose an available answer or reject all. Votes stay private.",
+		};
+	const verdict =
+		row.model === "blind" && decision.verdict === "accept"
+			? "approved"
+			: verdictOf(decision, draft);
 	const updated = await db
 		.update(understudyItem)
 		.set({
@@ -208,7 +218,7 @@ export async function acknowledge(ids: string[]): Promise<number> {
 			.returning({ id: understudyItem.id });
 		const kept = await tx
 			.update(understudyItem)
-			.set({ ackedAt: new Date() })
+			.set({ ackedAt: new Date(), note: null })
 			.where(and(settled, eq(understudyItem.public, true)))
 			.returning({ id: understudyItem.id });
 
@@ -304,13 +314,44 @@ export async function unpublish(id: string): Promise<boolean> {
 	});
 }
 
+async function history(series: NonNullable<Status["series"]>) {
+	const repeats = () =>
+		db
+			.select()
+			.from(understudyItem)
+			.where(
+				and(
+					shown(),
+					eq(understudyItem.title, series.title),
+					eq(understudyItem.kind, "reply"),
+					sql`${understudyItem.context} @> ${JSON.stringify([{ role: "user", content: series.cue }])}::jsonb`,
+				),
+			);
+	const [[first], recent] = await Promise.all([
+		repeats().orderBy(asc(understudyItem.createdAt)).limit(1),
+		repeats().orderBy(desc(understudyItem.createdAt)).limit(15),
+	]);
+	const rows = recent.reverse();
+	if (first && !rows.some((row) => row.id === first.id)) rows.unshift(first);
+	return rows.flatMap((row) => {
+		const parsed = showcaseItem.safeParse({
+			...row,
+			decidedAt: row.decidedAt?.toISOString(),
+		});
+
+		return parsed.success ? [parsed.data] : [];
+	});
+}
+
 export async function publicView(page: number): Promise<PublicView> {
-	const [current, items] = await Promise.all([
-		currentStatus(),
+	const reading = currentStatus();
+	const [current, items, repeats] = await Promise.all([
+		reading,
 		showcase(page, SHOWCASE_PAGE),
+		reading.then((report) => (report?.series ? history(report.series) : [])),
 	]);
 
-	return { status: current, showcase: items };
+	return { status: current, showcase: items, history: repeats };
 }
 
 export type DeviceRow = {

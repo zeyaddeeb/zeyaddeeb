@@ -1,0 +1,70 @@
+.range {
+	--range-size: 16px;
+	--range-fill: calc(
+		var(--range-size) /
+		2 +
+		var(--range-at, 0) *
+		(100% - var(--range-size))
+	);
+	height: 24px;
+	margin: -4px 0;
+	appearance: none;
+	background:
+		linear-gradient(
+			var(--range-ink, currentColor),
+			var(--range-ink, currentColor)
+		)
+		0 50% / var(--range-fill) 2px no-repeat,
+		linear-gradient(
+			var(--range-rail, color-mix(in srgb, currentColor 35%, transparent)),
+			var(--range-rail, color-mix(in srgb, currentColor 35%, transparent))
+		)
+		50% / 100% 2px no-repeat;
+	cursor: pointer;
+	transition-property: none;
+}
+
+.range::-webkit-slider-runnable-track {
+	background: none;
+}
+
+.range::-moz-range-track {
+	background: none;
+}
+
+.range::-webkit-slider-thumb {
+	box-sizing: border-box;
+	width: var(--range-size);
+	height: var(--range-size);
+	border: 1px solid transparent;
+	border-radius: 0;
+	appearance: none;
+	background: var(--range-ink, currentColor) border-box;
+}
+
+.range::-moz-range-thumb {
+	box-sizing: border-box;
+	width: var(--range-size);
+	height: var(--range-size);
+	border: 1px solid transparent;
+	border-radius: 0;
+	background: var(--range-ink, currentColor) border-box;
+}
+
+input.range:focus-visible {
+	outline: none;
+}
+
+.range:focus-visible::-webkit-slider-thumb {
+	outline: 2px solid var(--range-ink, currentColor);
+	outline-offset: 2px;
+}
+
+.range:focus-visible::-moz-range-thumb {
+	outline: 2px solid var(--range-ink, currentColor);
+	outline-offset: 2px;
+}
+
+.range:disabled {
+	cursor: default;
+}

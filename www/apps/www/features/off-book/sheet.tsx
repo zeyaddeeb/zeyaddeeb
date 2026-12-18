@@ -107,6 +107,22 @@ export function Sheet({
 	base: string | null;
 	direction: number;
 }) {
+	const thread =
+		page.thread.length > 0 ? (
+			<details className="ob-thread">
+				<summary>
+					{page.kind === "task"
+						? "Earlier steps in the simulation"
+						: "Earlier in this thread"}
+				</summary>
+				{page.thread.map((line, i) => (
+					<p key={`${i}-${line}`} className="ob-line">
+						{line}
+					</p>
+				))}
+			</details>
+		) : null;
+
 	return (
 		<article
 			className="ob-sheet__leaf"
@@ -123,8 +139,10 @@ export function Sheet({
 					{page.direction ? (
 						<p className="ob-direction">({page.direction})</p>
 					) : null}
+					{page.kind !== "task" ? thread : null}
 					<p className="ob-speaker">{page.speaker}</p>
 					<p className="ob-line">{page.cue}</p>
+					{page.kind === "task" ? thread : null}
 					<p className="ob-speaker">Understudy</p>
 					<div className="ob-line" data-view={view}>
 						<Line runs={page.runs} view={view} />

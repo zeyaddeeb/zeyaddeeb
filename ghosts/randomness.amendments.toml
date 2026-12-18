@@ -1,6 +1,9 @@
 protocol = "3447c2d0127cf0ef577e4cf4bfaba50328244a60fbdb148a9ec5f4c7f77bdaa6"
 note = "randomness.toml stays byte-identical after sealing because its SHA-256 is the run id. The empty [amendments] table inside it cannot be filled without changing that id, so amendments are recorded here. None of them changes a registered verdict."
 
+[sealed_copies]
+"uv.lock" = "sealed/uv.lock"
+
 [[amendment]]
 date = "2026-11-19"
 after = "evaluation"
@@ -30,3 +33,9 @@ date = "2026-11-22"
 after = "evaluation"
 kind = "follow-up scripts"
 text = "Added unsealed scripts (diagnostics.py, followup.py) for wording-by-framing tables, raw-text runs on post-trained checkpoints, open-thought runs on OLMo 3 Think, and larger base/instruct pairs. No file hashed in randomness.toml [seal] was changed."
+
+[[amendment]]
+date = "2026-12-18"
+after = "evaluation"
+kind = "package updates"
+text = "Dependency updates changed uv.lock on 2026-12-02, 2026-12-08, 2026-12-12 and 2026-12-18, so it no longer matches its hash in randomness.toml [seal]. The lock the evaluation ran with is kept byte for byte at sealed/uv.lock, and the seal test checks it there. Every published number, table and figure predates the first update. As a check, olmo2_instruct was scored again on seed 200 under both locks (torch 2.15.0 with transformers 5.23.0, and torch 2.16.0 with transformers 5.27.1). All 23,400 scores came out identical to six decimals, and they reproduce the published summaries and per-coin scores for that checkpoint. The other 14 checkpoints were not rescored."

@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import random
 import secrets
 import time
 from collections.abc import Generator, Iterator
@@ -13,7 +14,7 @@ from typing import Any
 import mlx.core as mx
 import mlx.optimizers as optim
 from mlx import nn
-from mlx.utils import tree_flatten, tree_unflatten
+from mlx.utils import tree_flatten, tree_map, tree_unflatten
 from mlx_lm import load
 from mlx_lm.generate import stream_generate
 from mlx_lm.models.cache import LRUPromptCache, make_prompt_cache
@@ -21,15 +22,20 @@ from mlx_lm.sample_utils import make_logits_processors, make_sampler
 from mlx_lm.tuner.trainer import default_loss, iterate_batches
 from mlx_lm.tuner.utils import linear_to_lora_layers
 
+from understudy.checks import Check
 from understudy.data import (
     Example,
     fingerprint,
     load_kinds,
     load_split,
     mix_replay,
+    read_jsonl,
+    tokenize,
 )
-from understudy.gate import judge
+from understudy.gate import STRENGTHS, Trial, judge, next_strength, settle
+from understudy.recurrence import speed_up_training
 from understudy.schema import Message, TrainSpec
+from understudy.text import ThinkSplitter
 from understudy.worker import Chunk, GenerationJob, Outcome, Progress
 
 SERVE_TARGETS = (
@@ -53,6 +59,7 @@ CACHE_ENTRIES = 64
 SNAPSHOT_MIN = 512
 PREFILL_STEP = 2048
 SERVING = "serving"
+TRIAL = "candidate_valid"
 
 EFFORTS = {
     "minimal": "low",
@@ -63,6 +70,25 @@ EFFORTS = {
 }
 
 Params = dict[str, mx.array]
+
+
+def checked_loss(phase: str, loss: float, tokens: int) -> float:
+    if tokens <= 0:
+        raise ValueError(f"{phase} has no scored tokens")
+    if not math.isfinite(loss):
+        raise ValueError(f"{phase} loss is not finite")
+    return loss
+
+
+def scaled(params: Params, strength: float) -> Params:
+    if strength == 1.0:
+        return params
+    weaker = {
+        k: v * strength if k.endswith("lora_b") else v
+        for k, v in params.items()
+    }
+    mx.eval(weaker)
+    return weaker
 
 
 def eval_batches(
@@ -114,6 +140,7 @@ class MlxEngine:
             mx.set_memory_limit(int(memory_limit_gb * 1e9))
         info = mx.device_info()
         mx.set_wired_limit(int(info["max_recommended_working_set_size"]))
+        speed_up_training()
         started = time.perf_counter()
         self.model, self.tokenizer = load(str(model_dir))
         self.load_seconds = time.perf_counter() - started
@@ -209,6 +236,39 @@ class MlxEngine:
         self, text: str, tools: list[dict[str, Any]] | None
     ) -> dict[str, Any]:
         return self.tokenizer.tool_parser(text.strip(), tools)
+
+    def sample(
+        self,
+        params: Params,
+        prompt: str,
+        limit: int,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> str:
+        rendered = self.render(
+            [Message(role="user", content=prompt)], False, None, tools
+        )
+        try:
+            self._install(params)
+            self.model.eval()
+            splitter = ThinkSplitter(
+                self.think_start,
+                self.think_end,
+                thinking=rendered.thinking,
+            )
+            parts = [
+                splitter.feed(chunk.text).content
+                for chunk in stream_generate(
+                    self.model,
+                    self.tokenizer,
+                    rendered.prompt,
+                    max_tokens=limit,
+                    sampler=make_sampler(0.0),
+                )
+            ]
+            parts.append(splitter.flush().content)
+            return "".join(parts).strip()
+        finally:
+            self._install(self._serving)
 
     def _prefill(self, cache: list[Any], tokens: list[int]) -> None:
         for at in range(0, len(tokens), PREFILL_STEP):
@@ -348,6 +408,42 @@ class MlxEngine:
         }
 
 
+def combine_preference(
+    pos: mx.array,
+    neg: mx.array,
+    pos_grads: Any,
+    neg_grads: Any,
+    weight: float,
+) -> tuple[mx.array, Any]:
+    delta = pos - neg
+    scale = weight * mx.sigmoid(delta)
+    loss = pos + weight * mx.logaddexp(0.0, delta)
+    grads = tree_map(
+        lambda p, n: (1.0 + scale) * p - scale * n,
+        pos_grads,
+        neg_grads,
+    )
+    return loss, grads
+
+
+def paired_batches(
+    examples: list[Example], negatives: dict[int, Example], spec: TrainSpec
+) -> Iterator[tuple[mx.array, ...]]:
+    rng = random.Random(spec.seed)
+    order = list(range(len(examples)))
+    while True:
+        rng.shuffle(order)
+        for i in order:
+            batch = next(eval_batches([examples[i]], 1, spec.max_seq_length))
+            if i in negatives:
+                other = next(
+                    eval_batches([negatives[i]], 1, spec.max_seq_length)
+                )
+                yield (*batch, *other)
+            else:
+                yield batch
+
+
 class MlxSession:
     def __init__(
         self, engine: MlxEngine, spec: TrainSpec, serving: Params
@@ -359,6 +455,14 @@ class MlxSession:
             if not (spec.data / f"{name}.jsonl").exists():
                 raise FileNotFoundError(f"{spec.data / name}.jsonl is missing")
         self.data = fingerprint(spec.data)
+        path = spec.data / "checks.jsonl"
+        self.checks = (
+            [Check.model_validate(r) for r in read_jsonl(path)]
+            if path.exists()
+            else []
+        )
+        self.checked = 0
+        self.failures: list[str] = []
         tokenizer = engine.tokenizer
         self.train = load_split(spec.data / "train.jsonl", tokenizer)
         replay = spec.data / "replay.jsonl"
@@ -374,7 +478,7 @@ class MlxSession:
         if len(self.train) < spec.batch_size:
             raise ValueError("fewer training examples than the batch size")
         mx.random.seed(spec.seed)
-        self.params = engine.fresh()
+        self.params = self.candidate = engine.fresh()
         self.optimizer = optim.Adam(learning_rate=spec.learning_rate)
         self.loss_and_grad = nn.value_and_grad(engine.model, default_loss)
         self.batches = iterate_batches(
@@ -384,13 +488,26 @@ class MlxSession:
             loop=True,
             seed=spec.seed,
         )
+        self.negatives = {}
+        if spec.preference_weight:
+            for i, row in enumerate(read_jsonl(spec.data / "train.jsonl")):
+                if "rejected" in row:
+                    messages = [*row["messages"][:-1], row["rejected"]]
+                    self.negatives[i] = tokenize(
+                        row | {"messages": messages}, tokenizer
+                    )
+            self.batches = paired_batches(self.train, self.negatives, spec)
         self.plan: list[tuple[str, list[Example], str]] = [
-            ("candidate_valid", self.valid, "candidate"),
             ("serving_valid", self.valid, "serving"),
+            *((f"base_{k}", rows, "base") for k, rows in self.kinds.items()),
+            (TRIAL, self.valid, "candidate"),
+            *(
+                (f"candidate_{k}", rows, "candidate")
+                for k, rows in self.kinds.items()
+            ),
         ]
-        for kind, examples in self.kinds.items():
-            self.plan.append((f"base_{kind}", examples, "base"))
-            self.plan.append((f"candidate_{kind}", examples, "candidate"))
+        self.trials: list[Trial] = []
+        self.strength = STRENGTHS[0]
         self.phase = "train"
         self.done = 0
         self.losses: list[float] = []
@@ -415,7 +532,7 @@ class MlxSession:
         if session.data != state["data"]:
             raise ValueError("the training data changed since the checkpoint")
         params_file, optimizer_file = state["files"]
-        session.params = engine.load(folder / params_file)
+        session.params = session.candidate = engine.load(folder / params_file)
         saved = mx.load(str(folder / optimizer_file))
         session.optimizer.state = tree_unflatten(list(saved.items()))
         session.done = state["step"]
@@ -456,6 +573,7 @@ class MlxSession:
             if self.train_seconds
             else None,
             "peak_memory_gb": round(mx.get_peak_memory() / 1e9, 2),
+            "strength": self.strength,
         }
 
     def close(self) -> None:
@@ -465,11 +583,21 @@ class MlxSession:
         mx.clear_cache()
 
     def step(self) -> Progress | Outcome:
+        if self.phase == "behavior":
+            check = self.checks[self.checked]
+            self.checked += 1
+            if not check.passes(self.engine, self.candidate):
+                self.failures.append(
+                    f"{check.kind} check {self.checked} failed"
+                )
+            if self.checked == len(self.checks):
+                return self._settle()
+            return Progress(self.phase, self.checked, len(self.checks))
         if self.phase == "train":
             self._train_step()
             if self.done < self.spec.iters:
                 return Progress("train", self.done, self.spec.iters)
-            self.params = self.engine._lora()
+            self.params = self.candidate = self.engine._lora()
             self.phase = self.plan[0][0]
             return Progress(self.phase, 0, 0)
         return self._eval_step()
@@ -477,11 +605,25 @@ class MlxSession:
     def _train_step(self) -> None:
         engine = self.engine
         model = engine.model
-        batch, lengths = next(self.batches)
+        batch = next(self.batches)
         engine._install(self.params)
         model.train()
         started = time.perf_counter()
-        (loss, tokens), grads = self.loss_and_grad(model, batch, lengths)
+        if len(batch) == 4:
+            chosen, spans, rejected, old_spans = batch
+            (pos, tokens), pos_grads = self.loss_and_grad(model, chosen, spans)
+            mx.eval(pos, tokens, pos_grads)
+            checked_loss("train", pos.item(), int(tokens.item()))
+            (neg, old_tokens), neg_grads = self.loss_and_grad(
+                model, rejected, old_spans
+            )
+            mx.eval(neg, old_tokens, neg_grads)
+            checked_loss("train_rejected", neg.item(), int(old_tokens.item()))
+            loss, grads = combine_preference(
+                pos, neg, pos_grads, neg_grads, self.spec.preference_weight
+            )
+        else:
+            (loss, tokens), grads = self.loss_and_grad(model, *batch)
         self.optimizer.update(model, grads)
         mx.eval(
             loss, tokens, model.trainable_parameters(), self.optimizer.state
@@ -490,21 +632,23 @@ class MlxSession:
         model.eval()
         self.params = engine._lora()
         engine._installed = self.params
-        self.losses.append(loss.item())
-        self.trained_tokens += int(tokens.item())
+        count = int(tokens.item())
+        self.losses.append(checked_loss("train", loss.item(), count))
+        self.trained_tokens += count
         self.done += 1
 
     def _eval_step(self) -> Progress | Outcome:
         name, dataset, which = next(p for p in self.plan if p[0] == self.phase)
         params = {
-            "candidate": self.params,
+            "candidate": self.candidate,
             "serving": self.serving,
             "base": self.engine.base(),
         }[which]
+        per_example = name.endswith("_valid")
         if self._eval is None:
             self._eval = eval_batches(
                 dataset,
-                self.spec.eval_batch_size,
+                1 if per_example else self.spec.eval_batch_size,
                 self.spec.max_seq_length,
             )
             self._sum = 0.0
@@ -512,32 +656,68 @@ class MlxSession:
         try:
             batch, lengths = next(self._eval)
         except StopIteration:
-            self.results[name] = self._sum / max(self._count, 1)
+            self.results[name] = (
+                checked_loss(name, self._sum, self._count) / self._count
+            )
             self._eval = None
             names = [p[0] for p in self.plan]
             index = names.index(name)
             if index + 1 < len(names):
                 self.phase = names[index + 1]
                 return Progress(self.phase, 0, 0)
-            return self._outcome()
+            if (
+                self.checks
+                and judge(self.results, self.kinds, self.spec).passed
+            ):
+                self.phase = "behavior"
+                return Progress(self.phase, 0, len(self.checks))
+            return self._settle()
         self.engine._install(params)
         self.engine.model.eval()
         loss, tokens = default_loss(self.engine.model, batch, lengths)
         mx.eval(loss, tokens)
         count = int(tokens.item())
-        self._sum += loss.item() * count
-        self._count += count
+        value = checked_loss(name, loss.item(), count)
+        if per_example:
+            self._sum += value
+            self._count += 1
+        else:
+            self._sum += value * count
+            self._count += count
         return Progress(name, self._count, 0)
 
-    def _outcome(self) -> Outcome:
-        r = self.results
-        verdict = judge(r, self.kinds, self.spec)
+    def _settle(self) -> Progress | Outcome:
+        verdict = judge(self.results, self.kinds, self.spec)
+        self.trials.append(
+            Trial(
+                self.strength,
+                dict(self.results),
+                verdict,
+                tuple(self.failures),
+                self.checked,
+            )
+        )
+        weaker = next_strength(self.trials)
+        if weaker is None:
+            return self._outcome(settle(self.trials))
+        self.strength = weaker
+        self.candidate = scaled(self.params, weaker)
+        self.checked = 0
+        self.failures = []
+        self.phase = TRIAL
+        return Progress(self.phase, 0, 0)
+
+    def _outcome(self, chosen: Trial) -> Outcome:
         recent = self.losses[-10:]
         metrics = {
-            **{k: round(v, 5) for k, v in r.items()},
-            "gain": round(verdict.gain, 5),
-            "drift": {k: round(v, 5) for k, v in verdict.drift.items()},
+            **{k: round(v, 5) for k, v in chosen.results.items()},
+            "gain": round(chosen.verdict.gain, 5),
+            "drift": {k: round(v, 5) for k, v in chosen.verdict.drift.items()},
+            "strength": chosen.strength,
+            "trials": [trial.summary() for trial in self.trials],
             "iters": self.done,
+            "checks": chosen.checked,
+            "preference_pairs": len(self.negatives),
             "train_examples": len(self.train) - len(self.replay),
             "replay_examples": len(self.replay),
             "trained_tokens": self.trained_tokens,
@@ -550,4 +730,10 @@ class MlxSession:
             else None,
             "peak_memory_gb": round(mx.get_peak_memory() / 1e9, 2),
         }
-        return Outcome(self.params, metrics, verdict.passed, verdict.reasons)
+        reasons = chosen.reasons
+        return Outcome(
+            scaled(self.params, chosen.strength),
+            metrics,
+            not reasons,
+            reasons,
+        )

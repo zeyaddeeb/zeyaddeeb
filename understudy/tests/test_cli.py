@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from understudy.cli import parser, sync_settings, train_spec
+from understudy.cli import _memory, parser, sync_settings, train_spec
 from understudy.loop import Settings
 from understudy.schema import TrainSpec
 
@@ -53,6 +53,8 @@ def test_sync_flags_become_settings(tmp_path: Path) -> None:
             "--server",
             "http://127.0.0.1:1234",
             "--train-now",
+            "--min-gain",
+            "0.025",
             "--train-hour",
             "4",
             "--drift-budget",
@@ -64,6 +66,20 @@ def test_sync_flags_become_settings(tmp_path: Path) -> None:
         state=tmp_path,
         server="http://127.0.0.1:1234",
         train_now=True,
+        min_gain=0.025,
         train_hour=4,
         drift_budgets={"chat": 0.3},
     )
+
+
+def test_memory_creates_private_profile_and_preserves_edits(
+    tmp_path: Path,
+) -> None:
+    flags = ["memory", "--state", str(tmp_path)]
+    args = parser().parse_args(flags)
+    _memory(args)
+    path = tmp_path / "corpus" / "profile.json"
+    assert path.stat().st_mode & 0o777 == 0o600
+    path.write_text('{"facts":[{"text":"private"}]}')
+    _memory(args)
+    assert "private" in path.read_text()

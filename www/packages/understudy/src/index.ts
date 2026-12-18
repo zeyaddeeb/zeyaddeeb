@@ -66,6 +66,8 @@ export const message = z.object({
 	role: z.enum(["system", "user", "assistant", "tool"]),
 	content: z.string().max(MAX_TEXT),
 	author: z.string().max(80).optional(),
+	toolCalls: z.array(toolCall).max(MAX_CALLS).optional(),
+	toolCallId: z.string().optional(),
 });
 
 export type Kind = z.infer<typeof kind>;
@@ -215,6 +217,17 @@ export function decisionFor(tools: ToolSpec[]) {
 
 export type Decision = z.infer<ReturnType<typeof decisionFor>>;
 
+export function validVote(context: Message[], decision: Decision) {
+	return (
+		!decision.public &&
+		(decision.verdict === "deny" ||
+			(decision.final.toolCalls.length === 0 &&
+				context.some(
+					(m) => m.role === "assistant" && m.content === decision.final.content,
+				)))
+	);
+}
+
 export function sameAction(a: Action, b: Action): boolean {
 	return JSON.stringify(normal(a)) === JSON.stringify(normal(b));
 }
@@ -281,6 +294,15 @@ export const day = z.object({
 	editDistance: z.number().min(0).max(1).nullable(),
 });
 
+const totals = z.object({
+	proposed: count,
+	approved: count,
+	edited: count,
+	denied: count,
+});
+
+const version = z.enum(["base", "serving", "candidate"]);
+
 export const status = z.object({
 	updatedAt: z.iso.datetime({ offset: true }),
 	base: z.string().min(1).max(80),
@@ -292,12 +314,29 @@ export const status = z.object({
 			iters: count,
 		})
 		.nullable(),
-	totals: z.object({
-		proposed: count,
-		approved: count,
-		edited: count,
-		denied: count,
-	}),
+	totals,
+	kinds: z.partialRecord(kind, totals).optional(),
+	practice: totals.nullish(),
+	lessons: z
+		.array(z.object({ date: z.iso.date(), text: z.string().min(1).max(300) }))
+		.max(12)
+		.optional(),
+	votes: z
+		.array(
+			z.object({
+				date: z.iso.date(),
+				options: z.array(version).min(2).max(3),
+				choice: version.or(z.literal("neither")),
+			}),
+		)
+		.max(104)
+		.optional(),
+	series: z
+		.object({
+			title: z.string().min(1).max(120),
+			cue: z.string().min(1).max(400),
+		})
+		.nullish(),
 	days: z.array(day).max(400),
 	runs: z.array(run).max(200),
 });
@@ -338,6 +377,7 @@ export function pageCount(total: number, size: number): number {
 export const publicView = z.object({
 	status: status.nullable(),
 	showcase: showcasePage,
+	history: z.array(showcaseItem).max(16).optional(),
 });
 
 export type PublicView = z.infer<typeof publicView>;

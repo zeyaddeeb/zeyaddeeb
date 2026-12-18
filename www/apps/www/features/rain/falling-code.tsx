@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { ControlButton } from "@/components/control-button";
+import { Range } from "@/components/range";
 import { RainView } from "@/features/rain/rain-view";
 
 export default function FallingCode() {
@@ -20,9 +21,8 @@ export default function FallingCode() {
 				<div className="flex items-center gap-4">
 					<label className="eyebrow flex items-center gap-2">
 						density
-						<input
-							className="w-28 accent-amber"
-							type="range"
+						<Range
+							className="w-28 text-paper"
 							min={30}
 							max={126}
 							step={6}

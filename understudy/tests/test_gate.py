@@ -78,3 +78,20 @@ def test_a_kind_can_have_its_own_budget(tmp_path: Path) -> None:
 def test_a_budget_cannot_be_negative(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         TrainSpec(data=tmp_path, drift_budgets={"chat": -0.1})
+
+
+@pytest.mark.parametrize("key", results())
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_nonfinite_measurements_never_pass(
+    spec: TrainSpec, key: str, value: float
+) -> None:
+    verdict = judge(results(**{key: value}), KINDS, spec)
+    assert not verdict.passed
+    assert "not finite" in verdict.reasons[0]
+
+
+def test_nonfinite_thresholds_are_invalid(tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        TrainSpec(data=tmp_path, drift_budgets={"chat": float("inf")})
+    with pytest.raises(ValueError):
+        TrainSpec(data=tmp_path, max_drift=float("inf"))

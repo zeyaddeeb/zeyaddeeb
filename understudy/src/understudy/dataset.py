@@ -4,17 +4,18 @@ import difflib
 import hashlib
 import json
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from understudy.draft import chat_messages
-from understudy.inbox import Item
+from understudy.inbox import Item, Partition
 from understudy.site import Action, Day, Proposal, Settled, Totals
 
 VALID_EVERY = 6
 MIN_TRAIN = 4
+MIN_VALID = 2
 APPROVAL_FLOOR = 8
 KEEP_DAYS = 400
 
@@ -24,6 +25,8 @@ class Example:
     proposal: Proposal
     decision: Settled
     final: Action
+    partition: Partition | None = None
+    trajectory: str | None = None
 
     @property
     def id(self) -> str:
@@ -44,11 +47,19 @@ def edit_distance(draft: Action, final: Action) -> float:
 
 def accepted(items: dict[str, Item]) -> list[Example]:
     return [
-        Example(item.proposal, item.decision, item.decision.final)
+        Example(
+            item.proposal,
+            item.decision,
+            item.decision.final,
+            item.partition,
+            item.trajectory,
+        )
         for item in items.values()
         if item.decision is not None
         and item.decision.verdict != "denied"
         and item.decision.final is not None
+        and not item.versions
+        and not item.series
     ]
 
 
@@ -104,13 +115,22 @@ class Split:
 
 
 def split(examples: list[Example]) -> Split | None:
-    valid = [e for e in examples if held_out(e.id)]
-    train = [e for e in examples if not held_out(e.id)]
-    if not valid and train:
-        newest = max(train, key=lambda e: e.decision.decided_at)
-        train.remove(newest)
-        valid.append(newest)
-    if len(train) < MIN_TRAIN:
+    valid, train = [], []
+    for e in examples:
+        if held_out(e.trajectory or e.id) or e.partition == "valid":
+            valid.append(e)
+        else:
+            train.append(e)
+    if len(valid) < MIN_VALID:
+        fresh = sorted(
+            (e for e in train if e.partition is None and not e.trajectory),
+            key=lambda e: e.decision.decided_at,
+            reverse=True,
+        )
+        for e in fresh[: MIN_VALID - len(valid)]:
+            train.remove(e)
+            valid.append(e)
+    if len(train) < MIN_TRAIN or len(valid) < MIN_VALID:
         return None
     return Split(train, valid)
 
@@ -129,9 +149,18 @@ def write(
     chosen: Split,
     general: list[dict[str, Any]],
     replay: list[dict[str, Any]],
+    *,
+    paired: bool = False,
 ) -> None:
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    write_jsonl(folder / "train.jsonl", [row(e) for e in chosen.train])
+    train = []
+    for example in chosen.train:
+        entry = row(example)
+        if paired and example.decision.verdict == "edited":
+            old = row(replace(example, final=example.proposal.draft))
+            entry["rejected"] = old["messages"][-1]
+        train.append(entry)
+    write_jsonl(folder / "train.jsonl", train)
     write_jsonl(folder / "valid.jsonl", [row(e) for e in chosen.valid])
     write_jsonl(folder / "general.jsonl", general)
     write_jsonl(folder / "replay.jsonl", replay)

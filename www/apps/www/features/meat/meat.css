@@ -1012,7 +1012,7 @@ html:has(.mc-sheet[open]) {
 
 .mc-bill input[type="range"] {
 	flex: 1 1 240px;
-	accent-color: var(--ink);
+	--range-ink: var(--ink);
 }
 
 .mc-bill__read {

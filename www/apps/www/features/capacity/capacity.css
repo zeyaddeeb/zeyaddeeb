@@ -730,14 +730,15 @@
 	color: var(--cc-dim);
 }
 
-.cc-slider output {
+.cc-slider b {
+	font-weight: inherit;
 	color: var(--cc-ink);
 	font-variant-numeric: tabular-nums;
 }
 
 .cc-slider input {
 	width: 100%;
-	accent-color: var(--line);
+	--range-ink: var(--line);
 }
 
 .cc-toggle {

@@ -1,8 +1,17 @@
 .markdown-editor-wrapper {
+	display: flex;
+	flex-direction: column;
+	min-height: 36rem;
 	border: 1px solid rgb(38 38 38);
 	border-radius: 0.5rem;
 	overflow: hidden;
 	background: rgb(23 23 23);
+}
+
+.markdown-editor-wrapper .tiptap-editor {
+	display: grid;
+	flex: 1;
+	grid-template-columns: minmax(0, 1fr);
 }
 
 .markdown-editor-wrapper .ProseMirror {
@@ -153,6 +162,10 @@
 	display: block;
 	max-width: 100%;
 	height: auto;
+}
+
+.resizable-image-wrapper .resizable-image-container button {
+	min-height: 0;
 }
 
 .resize-handle {

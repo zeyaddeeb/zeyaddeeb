@@ -29,6 +29,14 @@ export function Thread({ messages }: { messages: Message[] }) {
 					>
 						{message.content}
 					</p>
+					{message.toolCalls?.map((call, i) => (
+						<pre
+							key={`${call.name}-${i}`}
+							className="mt-2 whitespace-pre-wrap break-words text-xs text-neutral-300"
+						>
+							{call.name}({JSON.stringify(call.arguments)})
+						</pre>
+					))}
 				</li>
 			))}
 		</ol>

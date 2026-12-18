@@ -208,8 +208,15 @@ class Api:
                     400, f"chat template: {problem}", "invalid_request_error"
                 )
             ) from problem
+        explicit = (
+            body.max_completion_tokens is not None
+            or body.max_tokens is not None
+        )
         limit = body.limit(self.settings.max_tokens)
         context = self.settings.max_context
+        remaining = context - len(rendered.prompt)
+        if not explicit and remaining > 0:
+            limit = min(limit, remaining)
         if len(rendered.prompt) + limit > context:
             raise Refusal(
                 error(

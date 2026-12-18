@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import tomllib
 
 import numpy as np
 
@@ -20,10 +21,18 @@ from ghosts.protocol import ROOT
 def test_sealed_files_match_protocol_hashes() -> None:
     p = protocol()
     assert p.sha.startswith("3447c2d0127c")
+    amendments = tomllib.loads(
+        (ROOT / "randomness.amendments.toml").read_text()
+    )
+    assert amendments["protocol"] == p.sha
+    copies = amendments["sealed_copies"]
+    assert copies == {"uv.lock": "sealed/uv.lock"}
     for entry in p.raw["seal"]["code"]:
-        path = ROOT / entry["path"]
+        path = ROOT / copies.get(entry["path"], entry["path"])
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        assert digest == entry["sha256"], f"sealed file modified: {entry['path']}"
+        assert digest == entry["sha256"], (
+            f"sealed file modified: {entry['path']}"
+        )
 
 
 def test_residualize_and_multi_partial_r_remove_confound() -> None:
@@ -39,7 +48,10 @@ def test_residualize_and_multi_partial_r_remove_confound() -> None:
     clean_r = multi_partial_r(says, expects, [first_h, h_frac])
     assert raw_r < -0.5
     assert clean_r > 0.7
-    assert abs(float(np.corrcoef(residualize(says, [first_h]), first_h)[0, 1])) < 1e-10
+    assert (
+        abs(float(np.corrcoef(residualize(says, [first_h]), first_h)[0, 1]))
+        < 1e-10
+    )
 
 
 def test_coin_diagnostic_features_and_profile() -> None:
@@ -62,7 +74,10 @@ def test_coin_diagnostic_features_and_profile() -> None:
 
 def test_wording_framing_matrix_shape_and_keys() -> None:
     rng = np.random.default_rng(11)
-    seqs = [["H" if b else "T" for b in row] for row in rng.integers(0, 2, (40, 16))]
+    seqs = [
+        ["H" if b else "T" for b in row]
+        for row in rng.integers(0, 2, (40, 16))
+    ]
     feats = coin_diagnostic_features(seqs)
     raw = {
         "stated": {

@@ -31,7 +31,10 @@ def coins_from_hex(coins_hex: str, length: int = 16) -> list[list[str]]:
     for i in range(0, len(coins_hex), step):
         bits = int(coins_hex[i : i + step], 16)
         seqs.append(
-            ["H" if (bits >> j) & 1 else "T" for j in range(length - 1, -1, -1)]
+            [
+                "H" if (bits >> j) & 1 else "T"
+                for j in range(length - 1, -1, -1)
+            ]
         )
     return seqs
 
@@ -138,9 +141,7 @@ def feature_profile(
     shape = [feats["switches"], feats["imbalance"]]
     return {
         "features": {
-            role: {
-                name: _corr(vec, feats[name]) for name in FEATURE_NAMES
-            }
+            role: {name: _corr(vec, feats[name]) for name in FEATURE_NAMES}
             for role, vec in (
                 ("says", says),
                 ("twin", twin),

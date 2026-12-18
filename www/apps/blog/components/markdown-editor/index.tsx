@@ -8,7 +8,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import "highlight.js/styles/github-dark.css";
 import { all, createLowlight } from "lowlight";
-import { useEffect } from "react";
+import { type Ref, useEffect, useImperativeHandle } from "react";
 import { highlightLanguages } from "@/lib/highlight-languages";
 import "../markdown-content.css";
 import "./markdown-editor.css";
@@ -20,21 +20,32 @@ const lowlight = createLowlight(all);
 lowlight.register(highlightLanguages);
 
 interface MarkdownEditorProps {
+	ref?: Ref<{ focus: () => void }>;
 	value: string;
 	onChange: (value: string) => void;
+	onBlur?: () => void;
 	placeholder?: string;
+	labelledBy?: string;
+	describedBy?: string;
+	invalid?: boolean;
 }
 
 export function MarkdownEditor({
+	ref,
 	value,
 	onChange,
+	onBlur,
 	placeholder,
+	labelledBy,
+	describedBy,
+	invalid = false,
 }: MarkdownEditorProps) {
 	const editor = useEditor({
 		immediatelyRender: false,
 		extensions: [
 			StarterKit.configure({
 				codeBlock: false,
+				link: false,
 			}),
 			CodeBlockLowlight.configure({
 				lowlight,
@@ -47,6 +58,7 @@ export function MarkdownEditor({
 				},
 			}),
 			ResizableImage.configure({
+				allowBase64: true,
 				HTMLAttributes: {
 					class: "rounded-lg max-w-full",
 				},
@@ -61,8 +73,13 @@ export function MarkdownEditor({
 		content: value,
 		editorProps: {
 			attributes: {
-				class:
-					"prose prose-invert max-w-none min-h-[500px] p-4 focus:outline-none",
+				role: "textbox",
+				"aria-multiline": "true",
+				"aria-required": "true",
+				"aria-invalid": String(invalid),
+				...(labelledBy && { "aria-labelledby": labelledBy }),
+				...(describedBy && { "aria-describedby": describedBy }),
+				class: "prose prose-invert max-w-none p-4 focus:outline-none",
 			},
 			handlePaste(_view, event) {
 				const plainText = event.clipboardData?.getData("text/plain") || "";
@@ -87,7 +104,12 @@ export function MarkdownEditor({
 		onUpdate: ({ editor }) => {
 			onChange(editor.getHTML());
 		},
+		onBlur: () => onBlur?.(),
 	});
+
+	useImperativeHandle(ref, () => ({ focus: () => editor?.commands.focus() }), [
+		editor,
+	]);
 
 	useEffect(() => {
 		if (editor && value !== editor.getHTML()) {

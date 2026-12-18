@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from understudy.schema import TrainSpec
+from understudy.schema import SampleCommand, TrainSpec
 from understudy.store import Store
 from understudy.text import Segment, StopScanner, ThinkSplitter, ToolScanner
 
@@ -140,6 +140,8 @@ class Engine(Protocol):
 
     def base(self) -> Any: ...
 
+    def sample(self, params: Any, prompt: str, limit: int) -> str: ...
+
     def save(self, params: Any, path: Path) -> None: ...
 
     def load(self, path: Path) -> Any: ...
@@ -172,6 +174,8 @@ class Worker:
         self._generating = False
         self._session: Session | None = None
         self._session_meta: dict[str, Any] | None = None
+        self._session_info: dict[str, Any] | None = None
+        self._engine_info: dict[str, Any] = engine.describe()
         self._spec: TrainSpec | None = None
         self._phase: str | None = None
         self._last: dict[str, Any] | None = None
@@ -199,11 +203,23 @@ class Worker:
         self._queue.put(_Call(fn, future))
         return future
 
+    def _refresh(self) -> None:
+        engine_info = self.engine.describe()
+        session_info = (
+            self._session.describe() if self._session is not None else None
+        )
+        with self._lock:
+            self._engine_info = engine_info
+            self._session_info = session_info
+
     def status(self) -> dict[str, Any]:
         with self._lock:
             training = None
-            if self._session is not None and self._session_meta is not None:
-                training = {**self._session_meta, **self._session.describe()}
+            if (
+                self._session_info is not None
+                and self._session_meta is not None
+            ):
+                training = {**self._session_meta, **self._session_info}
             return {
                 "model": self.engine.model_id,
                 "serving": self.store.current(),
@@ -211,7 +227,7 @@ class Worker:
                 "generating": self._generating,
                 "training": training,
                 "last_training": self._last,
-                "engine": self.engine.describe(),
+                "engine": dict(self._engine_info),
             }
 
     def start_training(self, spec: TrainSpec) -> dict[str, Any]:
@@ -221,6 +237,7 @@ class Worker:
         session = self.engine.session(spec, self.engine.serving())
         with self._lock:
             self._session = session
+            self._session_info = session.describe()
             self._spec = spec
             self._phase = "train"
             self._session_meta = {
@@ -268,6 +285,12 @@ class Worker:
             return self.engine.base()
         return self.engine.load(self.store.weights(adapter_id))
 
+    def sample(self, command: SampleCommand) -> dict[str, str]:
+        params = self._serving_params(command.adapter)
+        return {
+            "text": self.engine.sample(params, command.prompt, command.limit)
+        }
+
     def _resume(self) -> None:
         state = self.store.checkpoint()
         if state is None:
@@ -291,6 +314,7 @@ class Worker:
             return
         with self._lock:
             self._session = session
+            self._session_info = session.describe()
             self._spec = spec
             self._phase = None if state["trained"] else "train"
             self._session_meta = {
@@ -343,10 +367,12 @@ class Worker:
         with self._lock:
             session, self._session = self._session, None
             self._session_meta = None
+            self._session_info = None
             self._spec = None
             self._phase = None
         if session is not None:
             session.close()
+        self._refresh()
 
     def _next(self) -> GenerationJob | _Call | _Stop | None:
         if self._session is None:
@@ -368,6 +394,7 @@ class Worker:
                 return
             if isinstance(item, _Call):
                 self._invoke(item)
+                self._refresh()
                 continue
             with self._lock:
                 self._waiting -= 1
@@ -375,6 +402,7 @@ class Worker:
             try:
                 self._generate(item)
             finally:
+                self._refresh()
                 with self._lock:
                     self._generating = False
 
@@ -498,6 +526,7 @@ class Worker:
             self.store.clear_checkpoint()
             return
         if isinstance(result, Progress):
+            self._refresh()
             if self._due(result):
                 self._checkpoint()
             return

@@ -320,3 +320,13 @@ def test_tools_need_a_tool_format(tmp_path: Path) -> None:
         response = client.post("/v1/chat/completions", json=ask(tools=[READ]))
     assert response.status_code == 400
     assert "tool-call format" in response.json()["error"]["message"]
+
+
+def test_default_max_tokens_clamps_to_remaining_context(setup) -> None:
+    client, engine, _ = setup
+    response = client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "x" * 56}]},
+    )
+    assert response.status_code == 200
+    assert engine.jobs[0].max_tokens == 8

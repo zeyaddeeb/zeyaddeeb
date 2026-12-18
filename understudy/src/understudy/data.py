@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
+from pydantic import BaseModel, ValidationError
+
 from understudy.schema import ChatRow, Message
 
 Example = tuple[list[int], int]
@@ -22,6 +24,20 @@ class Tokenizer(Protocol):
     ) -> list[int]: ...
 
     def apply_chat_template(self, messages: Any, **kwargs: Any) -> Any: ...
+
+
+class OwnerFileError(ValueError):
+    pass
+
+
+def owner_row[T: BaseModel](kind: type[T], body: bytes, where: str) -> T:
+    try:
+        return kind.model_validate_json(body)
+    except ValidationError as error:
+        first = error.errors(include_url=False, include_input=False)[0]
+        at = ".".join(str(part) for part in first["loc"])
+        detail = f"{at}: {first['msg']}" if at else first["msg"]
+        raise OwnerFileError(f"{where}: {detail}") from None
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -110,7 +126,10 @@ def load_kinds(path: Path, tokenizer: Tokenizer) -> dict[str, list[Example]]:
 
 def fingerprint(folder: Path) -> str:
     digest = hashlib.sha256()
-    for name in DATA_FILES:
+    files = list(DATA_FILES)
+    if (folder / "checks.jsonl").exists():
+        files.append("checks.jsonl")
+    for name in files:
         path = folder / name
         body = path.read_bytes() if path.exists() else None
         size = -1 if body is None else len(body)

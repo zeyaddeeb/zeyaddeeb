@@ -10,6 +10,7 @@ import {
 } from "react";
 import { type Book, cueNumber, type Phase, useBook } from "./load";
 import { Nights } from "./nights";
+import { Progress } from "./progress";
 import { Runs } from "./runs";
 import { BlankSheet, Sheet, VIEWS, type View } from "./sheet";
 import { moment, onStage } from "./words";
@@ -184,74 +185,82 @@ export function OffBook() {
 	const known = phase === "ready";
 
 	return (
-		<div className="ob" data-panel={panel}>
-			<fieldset className="ob-tabs">
-				<legend className="ob-sr">Show</legend>
-				{PANELS.map((p) => (
-					<button
-						key={p.value}
-						type="button"
-						aria-pressed={panel === p.value}
-						className="ob-tabs__tab"
-						onClick={() => setPanel(p.value)}
+		<>
+			<div className="ob" data-panel={panel}>
+				<fieldset className="ob-tabs">
+					<legend className="ob-sr">Show</legend>
+					{PANELS.map((p) => (
+						<button
+							key={p.value}
+							type="button"
+							aria-pressed={panel === p.value}
+							className="ob-tabs__tab"
+							onClick={() => setPanel(p.value)}
+						>
+							{p.label}
+						</button>
+					))}
+				</fieldset>
+
+				<div className="ob-book" data-part="script">
+					<StageLine phase={phase} status={status} missed={book.missed} />
+					<div
+						className="ob-sheet"
+						id="ob-sheet"
+						role="tabpanel"
+						aria-labelledby={`ob-cue-${index}`}
 					>
-						{p.label}
-					</button>
-				))}
-			</fieldset>
-
-			<div className="ob-book" data-part="script">
-				<StageLine phase={phase} status={status} missed={book.missed} />
-				<div
-					className="ob-sheet"
-					id="ob-sheet"
-					role="tabpanel"
-					aria-labelledby={`ob-cue-${index}`}
-				>
-					{phase === "loading" ? (
-						<BlankSheet title="Cue">
-							<p className="ob-blank" data-quiet="true">
-								Opening the prompt book.
-							</p>
-						</BlankSheet>
-					) : phase === "unreachable" ? (
-						<BlankSheet title="Cue">
-							<p className="ob-blank">
-								Networking issues. Try again in a minute.
-							</p>
-						</BlankSheet>
-					) : page && shelf ? (
-						<Sheet
-							key={page.id}
-							page={page}
-							number={cueNumber(shelf, index)}
-							view={view}
-							base={status?.base ?? null}
-							direction={direction}
-						/>
-					) : (
-						<BlankSheet title="Cue">
-							<p className="ob-blank">
-								No pages yet. magenta drafts a few lines every night. A page
-								lands here when I accept one and mark it public.
-							</p>
-						</BlankSheet>
-					)}
+						{phase === "loading" ? (
+							<BlankSheet title="Cue">
+								<p className="ob-blank" data-quiet="true">
+									Opening the prompt book.
+								</p>
+							</BlankSheet>
+						) : phase === "unreachable" ? (
+							<BlankSheet title="Cue">
+								<p className="ob-blank">
+									Networking issues. Try again in a minute.
+								</p>
+							</BlankSheet>
+						) : page && shelf ? (
+							<Sheet
+								key={page.id}
+								page={page}
+								number={cueNumber(shelf, index)}
+								view={view}
+								base={status?.base ?? null}
+								direction={direction}
+							/>
+						) : (
+							<BlankSheet title="Cue">
+								<p className="ob-blank">
+									No pages yet. magenta drafts a few lines every night. A page
+									lands here when I accept one and mark it public.
+								</p>
+							</BlankSheet>
+						)}
+					</div>
+					<div className="ob-controls">
+						<Cues book={book} />
+						<Views view={view} disabled={!page} onView={setView} />
+					</div>
 				</div>
-				<div className="ob-controls">
-					<Cues book={book} />
-					<Views view={view} disabled={!page} onView={setView} />
+
+				<div className="ob-side">
+					<div className="ob-side__part" data-part="nights">
+						<Nights status={status} known={known} />
+					</div>
+					<div className="ob-side__part" data-part="runs">
+						<Runs status={status} known={known} />
+					</div>
 				</div>
 			</div>
-
-			<div className="ob-side">
-				<div className="ob-side__part" data-part="nights">
-					<Nights status={status} known={known} />
-				</div>
-				<div className="ob-side__part" data-part="runs">
-					<Runs status={status} known={known} />
-				</div>
-			</div>
-		</div>
+			<Progress
+				shelf={shelf}
+				status={status}
+				known={known}
+				activeId={page?.id ?? null}
+			/>
+		</>
 	);
 }

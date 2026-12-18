@@ -1,0 +1,50 @@
+.check {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+}
+
+.check__box {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 13px;
+	height: 13px;
+	border: 1px solid currentColor;
+}
+
+.check__mark {
+	width: 7px;
+	height: 7px;
+	background: var(--amber);
+	transform: scale(0);
+	transition: transform var(--dur-2) var(--ease);
+}
+
+.check__input:checked + .check__box {
+	border-color: var(--amber);
+}
+
+.check__input:checked + .check__box .check__mark {
+	transform: scale(1);
+}
+
+.check__input:focus-visible + .check__box {
+	outline: 2px solid var(--amber);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.check__mark {
+		transition: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.check__mark {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

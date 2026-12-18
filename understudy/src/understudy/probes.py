@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from typing import Any
 
 import httpx
+
+ANCHOR_TOKENS = 512
 
 GENERAL = {
     "code": (
@@ -149,12 +152,26 @@ def call(client: httpx.Client, prompt: str, max_tokens: int) -> dict[str, Any]:
     }
 
 
+def anchor_digest() -> str:
+    payload = {
+        "tokens": ANCHOR_TOKENS,
+        "general": GENERAL,
+        "replay": REPLAY,
+        "agent": AGENT,
+        "agent_replay": AGENT_REPLAY,
+        "tools": TOOLS,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True).encode()
+    ).hexdigest()
+
+
 def agent_rows(
     client: httpx.Client, kind: str, prompts: tuple[str, ...]
 ) -> list[dict[str, Any]]:
     rows = []
     for prompt in prompts:
-        answer = call(client, prompt, 192)
+        answer = call(client, prompt, ANCHOR_TOKENS)
         reply: dict[str, Any] = {
             "role": "assistant",
             "content": answer["content"],
@@ -176,7 +193,7 @@ def answers(
 ) -> list[dict[str, Any]]:
     rows = []
     for kind, prompt in prompts:
-        answer = ask(client, prompt, 192)
+        answer = ask(client, prompt, ANCHOR_TOKENS)
         rows.append(
             {"kind": kind, "prompt": prompt, "completion": answer["text"]}
         )

@@ -1,3 +1,4 @@
+import { Range } from "@/components/range";
 import { FORMS, type FormId, formOf } from "./forms";
 import { lean, type Preset } from "./story";
 import { Swatch } from "./swatch";
@@ -88,8 +89,7 @@ export function Thread({ value, onChange, onRough }: SliderProps) {
 	return (
 		<label className="cb-slider">
 			<span className="cb-label">Thread</span>
-			<input
-				type="range"
+			<Range
 				min={0}
 				max={0.9}
 				step={0.01}
@@ -120,8 +120,7 @@ export function Grain({
 	return (
 		<label className="cb-slider" data-off={!enabled || undefined}>
 			<span className="cb-label">Grain</span>
-			<input
-				type="range"
+			<Range
 				min={-45}
 				max={45}
 				step={1}

@@ -1,6 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
+import { Range } from "@/components/range";
 import { Glyph } from "./glyph";
 import { type TuneId, tunes } from "./music/tunes";
 
@@ -85,8 +86,7 @@ export function MediaPlayer({
 				</button>
 				<label className="dd-player__speed">
 					<span>Play speed</span>
-					<input
-						type="range"
+					<Range
 						min={0.5}
 						max={1.5}
 						step={0.01}

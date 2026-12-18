@@ -5,9 +5,11 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from understudy.site import Proposal, Settled
+
+Partition = Literal["train", "valid"]
 
 
 @dataclass
@@ -15,6 +17,12 @@ class Item:
     proposal: Proposal
     posted: bool = False
     decision: Settled | None = None
+    partition: Partition | None = None
+    theme: str | None = None
+    practice_of: str | None = None
+    versions: dict[str, str | None] | None = None
+    series: str | None = None
+    trajectory: str | None = None
 
 
 def _newer(decision: Settled, item: Item) -> bool:
@@ -48,9 +56,29 @@ class Inbox:
         with self.path.open() as f:
             return [json.loads(line) for line in f if line.strip()]
 
-    def propose(self, proposals: list[Proposal]) -> None:
+    def propose(
+        self,
+        proposals: list[Proposal],
+        *,
+        theme: str | None = None,
+        practice_of: str | None = None,
+        versions: dict[str, str | None] | None = None,
+        series: str | None = None,
+        trajectory: str | None = None,
+    ) -> None:
         self._append(
-            [{"type": "proposed", "proposal": p.wire()} for p in proposals]
+            [
+                {
+                    "type": "proposed",
+                    "proposal": p.wire(),
+                    "theme": theme,
+                    "practice_of": practice_of,
+                    "versions": versions,
+                    "series": series,
+                    "trajectory": trajectory,
+                }
+                for p in proposals
+            ]
         )
 
     def posted(self, ids: list[str]) -> None:
@@ -67,10 +95,18 @@ class Inbox:
         )
         return fresh
 
-    def failed(self, day: str, kind: str, reason: str) -> None:
-        self._append(
-            [{"type": "failed", "day": day, "kind": kind, "reason": reason}]
-        )
+    def failed(
+        self, day: str, kind: str, reason: str, key: str | None = None
+    ) -> None:
+        event: dict[str, Any] = {
+            "type": "failed",
+            "day": day,
+            "kind": kind,
+            "reason": reason,
+        }
+        if key is not None:
+            event["key"] = key
+        self._append([event])
 
     def failures(self, day: str) -> int:
         return sum(
@@ -79,9 +115,33 @@ class Inbox:
             if e["type"] == "failed" and e["day"] == day
         )
 
-    def started(self, day: str, ids: list[str], data: str) -> None:
+    def failed_keys(self, day: str) -> set[str]:
+        return {
+            str(e["key"])
+            for e in self.events()
+            if e["type"] == "failed" and e["day"] == day and e.get("key")
+        }
+
+    def started(
+        self, day: str, ids: list[str], data: str, valid_ids: list[str]
+    ) -> None:
         self._append(
-            [{"type": "training", "day": day, "ids": ids, "data": data}]
+            [
+                {
+                    "type": "training",
+                    "day": day,
+                    "ids": ids,
+                    "data": data,
+                    "valid_ids": valid_ids,
+                }
+            ]
+        )
+
+    def trainings(self, day: str) -> int:
+        return sum(
+            1
+            for e in self.events()
+            if e["type"] == "training" and e.get("day") == day
         )
 
     def last_training(self) -> dict[str, Any] | None:
@@ -94,7 +154,14 @@ class Inbox:
             match event["type"]:
                 case "proposed":
                     proposal = Proposal.model_validate(event["proposal"])
-                    items[proposal.id] = Item(proposal)
+                    items[proposal.id] = Item(
+                        proposal,
+                        theme=event.get("theme"),
+                        practice_of=event.get("practice_of"),
+                        versions=event.get("versions"),
+                        series=event.get("series"),
+                        trajectory=event.get("trajectory"),
+                    )
                 case "posted":
                     for item_id in event["ids"]:
                         if item_id in items:
@@ -103,4 +170,11 @@ class Inbox:
                     decision = Settled.model_validate(event["decision"])
                     if decision.id in items:
                         items[decision.id].decision = decision
+                case "training":
+                    valid = set(event.get("valid_ids", ()))
+                    for item_id in event["ids"]:
+                        if item_id in items:
+                            items[item_id].partition = (
+                                "valid" if item_id in valid else "train"
+                            )
         return items

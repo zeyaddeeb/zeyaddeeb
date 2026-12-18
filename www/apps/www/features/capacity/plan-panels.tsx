@@ -1,3 +1,4 @@
+import { Range } from "@/components/range";
 import { money, mw } from "./format";
 import type { PlanGame } from "./plan-game";
 import { rentalOf } from "./plan-game";
@@ -190,10 +191,11 @@ export function GuessSlider({
 	return (
 		<label className="cc-slider">
 			<span>
-				Your guess <output>{money(value)} an hour</output>
+				Your guess <b>{money(value)} an hour</b>
 			</span>
-			<input
-				type="range"
+			<Range
+				aria-label="Your guess"
+				aria-valuetext={`${money(value)} an hour`}
 				min={0}
 				max={max}
 				step={step}

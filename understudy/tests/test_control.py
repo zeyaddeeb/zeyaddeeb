@@ -15,6 +15,7 @@ from understudy.control import send, serve_control
 from understudy.schema import (
     CancelCommand,
     RollbackCommand,
+    SampleCommand,
     StatusCommand,
     TrainCommand,
     TrainSpec,
@@ -115,3 +116,25 @@ def test_malformed_commands_are_refused(
         data = conn.makefile("rb").readline()
     assert b'"ok":false' in data
     assert worker.status()["training"] is None
+
+
+def test_sample_isolated_from_serving(
+    control: tuple[Path, Worker],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+
+    path, worker = control
+    monkeypatch.setattr(
+        worker.engine,
+        "sample",
+        lambda params, prompt, limit: f"{params}/{prompt}",
+        raising=False,
+    )
+    worker.store.folder("trial").mkdir()
+    worker.store.weights("trial").write_text("candidate")
+    reply = send(path, SampleCommand(adapter="trial", prompt="Hello"))
+    assert reply.result == {"text": "candidate/Hello"}
+    assert worker.engine.serving() == "base"
+    assert worker.store.current() is None
+    with pytest.raises(ValueError):
+        SampleCommand(adapter="../foo", prompt="no")

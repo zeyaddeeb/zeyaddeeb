@@ -1,66 +1,96 @@
-import type { Editor } from "@tiptap/react";
-import { useCallback, useState } from "react";
-import { ImageModal, LinkModal } from "./editor-dialogs";
+import { type Editor, useEditorState } from "@tiptap/react";
+import { useState } from "react";
+import { Listbox } from "../listbox";
+import { ImageDialog, type Picture } from "./image-dialog";
+import { LinkDialog } from "./link-dialog";
+
+const LANGUAGES = [
+	{ value: "", label: "Plain text" },
+	{ value: "javascript", label: "JavaScript" },
+	{ value: "typescript", label: "TypeScript" },
+	{ value: "python", label: "Python" },
+	{ value: "rust", label: "Rust" },
+	{ value: "go", label: "Go" },
+	{ value: "html", label: "HTML" },
+	{ value: "css", label: "CSS" },
+	{ value: "json", label: "JSON" },
+	{ value: "bash", label: "Bash" },
+	{ value: "sql", label: "SQL" },
+	{ value: "yaml", label: "YAML" },
+	{ value: "terraform", label: "Terraform" },
+	{ value: "hcl", label: "HCL" },
+];
+
+function CodeLanguage({ editor }: { editor: Editor }) {
+	const language = useEditorState({
+		editor,
+		selector: ({ editor }): string | null =>
+			editor.isActive("codeBlock")
+				? (editor.getAttributes("codeBlock").language ?? "")
+				: null,
+	});
+
+	return (
+		<div className="w-36">
+			<Listbox
+				size="compact"
+				label="Code language"
+				placeholder={language || "Language"}
+				disabled={language === null}
+				value={language}
+				options={LANGUAGES}
+				onChange={(next) =>
+					editor
+						.chain()
+						.focus()
+						.updateAttributes("codeBlock", { language: next })
+						.run()
+				}
+			/>
+		</div>
+	);
+}
 
 interface ToolbarProps {
 	editor: Editor | null;
 }
 
 export function Toolbar({ editor }: ToolbarProps) {
-	const [showLinkModal, setShowLinkModal] = useState(false);
-	const [showImageModal, setShowImageModal] = useState(false);
-
-	const handleLinkSubmit = useCallback(
-		(url: string) => {
-			if (editor) {
-				editor.chain().focus().setLink({ href: url }).run();
-			}
-		},
-		[editor],
-	);
-
-	const handleImageSubmit = useCallback(
-		(url: string, alt?: string, width?: string) => {
-			if (editor) {
-				if (width) {
-					editor
-						.chain()
-						.focus()
-						.setImage({
-							src: url,
-							alt: alt || "",
-						})
-						.updateAttributes("image", { style: `width: ${width}` })
-						.run();
-				} else {
-					editor
-						.chain()
-						.focus()
-						.setImage({
-							src: url,
-							alt: alt || "",
-						})
-						.run();
-				}
-			}
-		},
-		[editor],
-	);
+	const [link, setLink] = useState({ open: false, initial: "" });
+	const [imageOpen, setImageOpen] = useState(false);
 
 	if (!editor) return null;
 
+	const insertLink = (href: string) => {
+		const chain = editor.chain().focus();
+
+		if (editor.state.selection.empty && !editor.isActive("link"))
+			chain
+				.insertContent({
+					type: "text",
+					text: href,
+					marks: [{ type: "link", attrs: { href } }],
+				})
+				.unsetMark("link")
+				.run();
+		else chain.extendMarkRange("link").setLink({ href }).run();
+	};
+
+	const insertPicture = (attrs: Picture) =>
+		editor.chain().focus().insertContent({ type: "image", attrs }).run();
+
 	return (
 		<>
-			<LinkModal
-				isOpen={showLinkModal}
-				onClose={() => setShowLinkModal(false)}
-				onSubmit={handleLinkSubmit}
-				initialUrl={editor.getAttributes("link").href || ""}
+			<LinkDialog
+				open={link.open}
+				initial={link.initial}
+				onClose={() => setLink(({ initial }) => ({ open: false, initial }))}
+				onLink={insertLink}
 			/>
-			<ImageModal
-				isOpen={showImageModal}
-				onClose={() => setShowImageModal(false)}
-				onSubmit={handleImageSubmit}
+			<ImageDialog
+				open={imageOpen}
+				onClose={() => setImageOpen(false)}
+				onPicture={insertPicture}
 			/>
 			<div className="flex flex-wrap gap-1 border-b border-neutral-700 bg-neutral-900 p-2">
 				<button
@@ -192,34 +222,7 @@ export function Toolbar({ editor }: ToolbarProps) {
 				>
 					Code
 				</button>
-				{editor.isActive("codeBlock") && (
-					<select
-						value={editor.getAttributes("codeBlock").language || ""}
-						onChange={(e) =>
-							editor
-								.chain()
-								.focus()
-								.updateAttributes("codeBlock", { language: e.target.value })
-								.run()
-						}
-						className="rounded bg-neutral-800 px-2 py-1 text-sm text-neutral-300 border border-neutral-700"
-					>
-						<option value="">Plain text</option>
-						<option value="javascript">JavaScript</option>
-						<option value="typescript">TypeScript</option>
-						<option value="python">Python</option>
-						<option value="rust">Rust</option>
-						<option value="go">Go</option>
-						<option value="html">HTML</option>
-						<option value="css">CSS</option>
-						<option value="json">JSON</option>
-						<option value="bash">Bash</option>
-						<option value="sql">SQL</option>
-						<option value="yaml">YAML</option>
-						<option value="terraform">Terraform</option>
-						<option value="hcl">HCL</option>
-					</select>
-				)}
+				<CodeLanguage editor={editor} />
 				<div className="mx-1 w-px bg-neutral-700" />
 				<button
 					type="button"
@@ -304,7 +307,13 @@ export function Toolbar({ editor }: ToolbarProps) {
 				<div className="mx-1 w-px bg-neutral-700" />
 				<button
 					type="button"
-					onClick={() => setShowLinkModal(true)}
+					aria-haspopup="dialog"
+					onClick={() =>
+						setLink({
+							open: true,
+							initial: editor.getAttributes("link").href ?? "",
+						})
+					}
 					className={`rounded px-2 py-1 text-sm ${
 						editor.isActive("link")
 							? "bg-neutral-700 text-white"
@@ -315,7 +324,8 @@ export function Toolbar({ editor }: ToolbarProps) {
 				</button>
 				<button
 					type="button"
-					onClick={() => setShowImageModal(true)}
+					aria-haspopup="dialog"
+					onClick={() => setImageOpen(true)}
 					className="rounded px-2 py-1 text-sm text-neutral-400 hover:bg-neutral-800 hover:text-white"
 				>
 					Image

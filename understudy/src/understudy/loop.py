@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 from collections.abc import Callable, Iterator
@@ -10,17 +11,20 @@ from typing import Any
 
 import httpx
 
-from understudy import dataset
+from understudy import curriculum, dataset
+from understudy.checks import checks
 from understudy.control import send
-from understudy.data import read_jsonl
-from understudy.draft import draft, plan
-from understudy.inbox import Inbox
+from understudy.data import OwnerFileError, read_jsonl
+from understudy.draft import ORDER, draft
+from understudy.inbox import Inbox, Item
+from understudy.memory import Profile
 from understudy.probes import (
     AGENT,
     AGENT_REPLAY,
     GENERAL,
     REPLAY,
     agent_rows,
+    anchor_digest,
     answers,
 )
 from understudy.schema import (
@@ -30,12 +34,19 @@ from understudy.schema import (
     TrainCommand,
     TrainSpec,
 )
-from understudy.site import Proposal, Run, Site, Status, Training
+from understudy.site import Proposal, Run, Series, Site, Status, Training
 from understudy.store import Store, write_text
 
 POST_BATCH = 50
 ACK_BATCH = 200
 KEEP_RUNS = 200
+MAX_TRIES = 2
+ENDINGS = (
+    "trained",
+    "training_failed",
+    "training_cancelled",
+    "resume_failed",
+)
 
 
 def chunks[T](values: list[T], size: int) -> Iterator[list[T]]:
@@ -53,7 +64,9 @@ class Settings:
     train_hour: int = 2
     train_now: bool = False
     learning_rate: float = 1e-5
+    min_gain: float = 0.01
     replay_share: float = 0.4
+    preference_weight: float = 0.0
     max_seq_length: int = 4096
     drift_budgets: dict[str, float] = field(default_factory=dict)
     timeout: float = 600.0
@@ -111,45 +124,158 @@ class Loop:
             self.inbox.posted([p.id for p in batch])
         return len(waiting)
 
-    def draft(self, status: dict[str, Any], day: str) -> list[Proposal]:
+    def _make(
+        self,
+        card: curriculum.Card,
+        status: dict[str, Any],
+        profile: Profile,
+        day: str,
+        candidate: str | None,
+        *,
+        history: dict[str, Item],
+    ) -> tuple[Item | None, str]:
+        if card.blind:
+            comparison = curriculum.comparison(
+                self.control, status, candidate, self.now(), day
+            )
+            return comparison, "no distinct answers for a blind comparison"
+        model = str(status["serving"] or status["model"])[:64]
+        source = card.source
+        query = card.plan.theme
+        if card.context:
+            query += " " + card.context[-1].content
+        guidance = profile.retrieve(query, card.plan.kind)
+        if not source:
+            guidance += profile.recall(query, card.plan.kind, history)
+        if source:
+            guidance.insert(0, profile.feedback(source))
+            if (
+                source.decision
+                and source.decision.final
+                and source.partition == "train"
+            ):
+                guidance.append(
+                    "Earlier draft and owner's edit: "
+                    + json.dumps(
+                        [
+                            source.proposal.draft.text()[:600],
+                            source.decision.final.text()[:600],
+                        ]
+                    )
+                )
+        made, reason = draft(
+            self.local,
+            card.plan,
+            model,
+            created_at=self.now(),
+            note="" if card.series else "\n".join(guidance),
+            context=card.context,
+            temperature=0.0 if card.series else 0.7,
+        )
+        if not made:
+            return None, reason
+        return Item(
+            made,
+            theme=None if card.context else card.plan.theme,
+            practice_of=source.proposal.id if source else None,
+            series=card.series,
+            trajectory=made.id
+            if card.trajectory == "new"
+            else card.trajectory,
+        ), ""
+
+    def draft(
+        self, status: dict[str, Any], day: str, profile: Profile
+    ) -> list[Proposal]:
         hour = self.settings.train_hour
-        items = self.inbox.items().values()
+        history = self.inbox.items()
+        items = history.values()
         pending = sum(1 for item in items if item.decision is None)
-        made = sum(
-            1
+        today_items = [
+            item
             for item in items
             if dataset.day_of(item.proposal.created_at, hour) == day
-        )
+        ]
+        made = len(today_items)
         want = min(
             self.settings.per_day - made, self.settings.pending_cap - pending
         )
-        schedule = plan(day, 2 * self.settings.per_day)
-        attempt = made + self.inbox.failures(day)
-        model = str(status["serving"] or status["model"])[:64]
+        if want <= 0:
+            return []
+        candidate = next(
+            (
+                e["adapter"]
+                for e in reversed(self.store.events())
+                if e["event"] == "trained"
+            ),
+            None,
+        )
+        schedule = curriculum.schedule(
+            history,
+            profile,
+            day,
+            hour,
+            self.settings.per_day,
+            can_compare=bool(candidate or status["serving"]),
+        )
+        done_keys = {curriculum.item_key(item) for item in today_items}
+        done_keys |= self.inbox.failed_keys(day)
+        attempts = made + self.inbox.failures(day)
+        budget = 2 * self.settings.per_day
         new: list[Proposal] = []
-        while len(new) < want and attempt < len(schedule):
-            item = schedule[attempt]
-            attempt += 1
-            try:
-                proposal, reason = draft(
-                    self.local, item, model, created_at=self.now()
-                )
-            except httpx.HTTPError as error:
-                proposal, reason = None, f"the server failed: {error}"
-            if proposal is None:
-                self.inbox.failed(day, item.kind, reason[:300])
+        for card in schedule:
+            if len(new) >= want or attempts >= budget:
+                break
+            key = curriculum.card_key(card)
+            if key in done_keys:
                 continue
-            self.inbox.propose([proposal])
-            new.append(proposal)
+            done_keys.add(key)
+            attempts += 1
+            try:
+                entry, reason = self._make(
+                    card, status, profile, day, candidate, history=history
+                )
+            except (httpx.HTTPError, OSError, ValueError) as error:
+                entry, reason = None, f"draft failed ({type(error).__name__})"
+            if entry is None:
+                self.inbox.failed(day, card.plan.kind, reason[:300], key=key)
+                continue
+            self.inbox.propose(
+                [entry.proposal],
+                theme=entry.theme,
+                practice_of=entry.practice_of,
+                series=entry.series,
+                trajectory=entry.trajectory,
+                versions=entry.versions,
+            )
+            new.append(entry.proposal)
         return new
+
+    def _anchor_key(self, status: dict[str, Any]) -> dict[str, str]:
+        engine = status.get("engine") or {}
+        return {
+            "model": str(status["model"]),
+            "model_dir": str(engine.get("model_dir", "")),
+            "probes": anchor_digest(),
+        }
 
     def anchors(
         self, status: dict[str, Any]
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | None:
         folder = self.inbox.folder / "anchors"
         general, replay = folder / "general.jsonl", folder / "replay.jsonl"
+        meta = folder / "meta.json"
+        key = self._anchor_key(status)
         if general.exists() and replay.exists():
-            return read_jsonl(general), read_jsonl(replay)
+            if meta.exists():
+                try:
+                    saved = json.loads(meta.read_text())
+                except ValueError:
+                    saved = None
+                if saved == key:
+                    return read_jsonl(general), read_jsonl(replay)
+            elif status["serving"] is not None:
+                return read_jsonl(general), read_jsonl(replay)
         if status["serving"] is not None:
             return None
         general_rows = answers(
@@ -162,12 +288,66 @@ class Loop:
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         for path, rows in ((replay, replay_rows), (general, general_rows)):
             write_text(path, "".join(json.dumps(r) + "\n" for r in rows))
+        write_text(meta, json.dumps(key, indent=2) + "\n")
         return general_rows, replay_rows
+
+    def _ending(self, run: dict[str, Any]) -> dict[str, Any] | None:
+        ending = None
+        ours = False
+        for event in self.store.events():
+            if event["event"] == "training_started":
+                ours = Path(event["spec"]["data"]).name == run["data"]
+                ending = None if ours else ending
+            elif ours and event["event"] in ENDINGS:
+                ending, ours = event, False
+        return ending
+
+    def _wait(
+        self, last: dict[str, Any], ids: list[str], day: str
+    ) -> str | None:
+        now = self.settings.train_now
+        resume = f"{self.settings.train_hour}:00"
+        ending = self._ending(last) or {"event": "trained"}
+        if ending["event"] in ("training_failed", "resume_failed"):
+            tries = self.inbox.trainings(day)
+            if now or tries < MAX_TRIES:
+                return None
+            return (
+                f"stopped after {tries} runs today; the last one failed "
+                f"({str(ending.get('error', ''))[:200]}); the next try is "
+                f"after {resume}"
+            )
+        if last["ids"] == ids:
+            if ending["event"] != "training_cancelled":
+                return "nothing new since the last run"
+            if not now:
+                return (
+                    "the last run was cancelled; new items or --train-now "
+                    "will start another"
+                )
+        elif last["day"] == day and not now:
+            return f"one run a day; the next after {resume}"
+        return None
 
     def train(self, status: dict[str, Any], day: str) -> str:
         if status["training"] is not None:
             return "a run is in progress"
-        examples = dataset.usable(self.inbox.items())
+        try:
+            tests = checks(self.inbox.folder)
+        except OwnerFileError as error:
+            return f"no training until this is fixed: {error}"
+        reserved = {c["prompt"].strip() for c in tests}
+        reserved.update((*curriculum.PROMPTS, curriculum.CUE))
+        examples = dataset.usable(
+            {
+                key: item
+                for key, item in self.inbox.items().items()
+                if not any(
+                    m.role == "user" and m.content.strip() in reserved
+                    for m in item.proposal.context
+                )
+            }
+        )
         chosen = dataset.split(examples)
         if chosen is None:
             return (
@@ -175,12 +355,9 @@ class Loop:
                 f"{len(examples)} so far"
             )
         last = self.inbox.last_training()
-        if last is not None and last["ids"] == chosen.ids:
-            return "nothing new since the last run"
-        if not self.settings.train_now and last and last["day"] == day:
-            return (
-                f"one run a day; the next after {self.settings.train_hour}:00"
-            )
+        waiting = self._wait(last, chosen.ids, day) if last else None
+        if waiting:
+            return waiting
         anchors = self.anchors(status)
         if anchors is None:
             return (
@@ -189,21 +366,31 @@ class Loop:
             )
         digest = hashlib.sha256("\n".join(chosen.ids).encode()).hexdigest()
         folder = self.inbox.folder / "rounds" / f"{day}-{digest[:8]}"
-        dataset.write(folder, chosen, *anchors)
+        dataset.write(
+            folder,
+            chosen,
+            *anchors,
+            paired=bool(self.settings.preference_weight),
+        )
+        dataset.write_jsonl(folder / "checks.jsonl", tests)
         spec = TrainSpec(
             data=folder.resolve(),
             iters=dataset.iterations(
                 len(chosen.train), self.settings.replay_share
             ),
             learning_rate=self.settings.learning_rate,
+            min_gain=self.settings.min_gain,
             replay_share=self.settings.replay_share,
+            preference_weight=self.settings.preference_weight,
             max_seq_length=self.settings.max_seq_length,
             drift_budgets=self.settings.drift_budgets,
         )
         reply = self.control(TrainCommand(cmd="train", spec=spec))
         if not reply.ok:
             raise RuntimeError(f"the server refused the run: {reply.error}")
-        self.inbox.started(day, chosen.ids, folder.name)
+        self.inbox.started(
+            day, chosen.ids, folder.name, [e.id for e in chosen.valid]
+        )
         return (
             f"started {spec.iters} steps on {len(chosen.train)} items, "
             f"{len(chosen.valid)} held out"
@@ -233,8 +420,11 @@ class Loop:
             )
         return runs[-KEEP_RUNS:]
 
-    def snapshot(self, status: dict[str, Any]) -> Status:
-        items = self.inbox.items()
+    def snapshot(
+        self, status: dict[str, Any], profile: Profile | None
+    ) -> Status:
+        history = self.inbox.items()
+        items = {k: i for k, i in history.items() if not i.versions}
         session = status["training"]
         training = (
             Training(
@@ -251,12 +441,39 @@ class Loop:
             serving=status["serving"],
             training=training,
             totals=dataset.totals(items),
+            kinds={
+                kind: dataset.totals(
+                    {k: i for k, i in items.items() if i.proposal.kind == kind}
+                )
+                for kind in ORDER
+            },
+            practice=dataset.totals(
+                {k: i for k, i in items.items() if i.practice_of}
+            ),
+            votes=curriculum.votes(history, self.settings.train_hour),
+            lessons=profile.public_lessons if profile else [],
+            series=Series(title=curriculum.SERIES, cue=curriculum.CUE),
             days=dataset.days(items, self.settings.train_hour),
             runs=self.runs(),
         )
 
     def once(self) -> dict[str, Any]:
         day = dataset.day_of(self.now(), self.settings.train_hour)
+        lock_path = self.settings.state / "sync.lock"
+        with lock_path.open("a+") as lock:
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return {
+                    "day": day,
+                    "skipped": "another sync is already running",
+                }
+            try:
+                return self._once(day)
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+    def _once(self, day: str) -> dict[str, Any]:
         report: dict[str, Any] = {"day": day, "collected": self.collect()}
         report["reposted"] = self.post()
         status = self.server()
@@ -265,12 +482,17 @@ class Loop:
             return report
         report["training"] = self.train(status, day)
         status = self.server() or status
-        if status["training"] is None:
-            report["drafted"] = len(self.draft(status, day))
+        profile = None
+        try:
+            profile = Profile.load(self.inbox.folder)
+        except OwnerFileError as error:
+            report["profile"] = f"no drafts until this is fixed: {error}"
+        if status["training"] is None and profile is not None:
+            report["drafted"] = len(self.draft(status, day, profile))
             report["posted"] = self.post()
         else:
             report["drafted"] = 0
-        self.site.put_status(self.snapshot(status))
+        self.site.put_status(self.snapshot(status, profile))
         return report
 
 
@@ -281,5 +503,8 @@ def local_client(settings: Settings) -> httpx.Client:
         else {}
     )
     return httpx.Client(
-        base_url=settings.server, headers=headers, timeout=settings.timeout
+        base_url=settings.server,
+        headers=headers,
+        timeout=settings.timeout,
+        trust_env=False,
     )

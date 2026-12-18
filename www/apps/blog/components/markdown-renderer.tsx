@@ -23,6 +23,10 @@ interface MarkdownRendererProps {
 
 const safeHtmlSchema: Options = {
 	...defaultSchema,
+	protocols: {
+		...defaultSchema.protocols,
+		src: ["http", "https", "data"],
+	},
 	attributes: {
 		...defaultSchema.attributes,
 		a: [...(defaultSchema.attributes?.a || []), "href", "target", "rel"],
@@ -37,7 +41,7 @@ const safeHtmlSchema: Options = {
 			["className", /^hljs(?:-[\w-]+)?$/],
 		],
 		img: [
-			...(defaultSchema.attributes?.img || []),
+			...(defaultSchema.attributes?.img || []).filter((name) => name !== "src"),
 			["src", /^(https?:\/\/|\/|data:image\/[a-zA-Z0-9.+-]+;base64,)/],
 			"alt",
 			"title",

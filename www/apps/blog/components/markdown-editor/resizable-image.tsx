@@ -94,6 +94,7 @@ function ResizableImageNodeView({
 
 	const width = attrs.width;
 	const height = attrs.height;
+	const share = typeof width === "string" && width.endsWith("%");
 	const src = attrs.src;
 	const align = attrs.align || "left";
 
@@ -124,7 +125,11 @@ function ResizableImageNodeView({
 				className={`resizable-image-container ${
 					selected ? "selected" : ""
 				} ${isResizing ? "resizing" : ""}`}
-				style={{ display: "inline-block", position: "relative" }}
+				style={{
+					display: "inline-block",
+					position: "relative",
+					width: share ? width : undefined,
+				}}
 			>
 				{selected && (
 					<div className="image-align-toolbar">
@@ -186,11 +191,11 @@ function ResizableImageNodeView({
 					src={src}
 					alt={attrs.alt || ""}
 					title={attrs.title || ""}
-					width={width || undefined}
+					width={share ? undefined : width || undefined}
 					height={height || undefined}
 					className="rounded-lg max-w-full"
 					style={{
-						width: width ? `${width}px` : undefined,
+						width: share ? "100%" : width ? `${width}px` : undefined,
 						height: height ? `${height}px` : undefined,
 						display: "block",
 					}}

@@ -2,6 +2,7 @@
 
 import type { AudioProcessor as AudioProcessorType } from "@zeyaddeeb/wasm";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Range } from "@/components/range";
 import { fitCanvas } from "@/lib/canvas";
 import { useWasm } from "@/lib/hooks/use-wasm";
 import { drawBars, drawCircular, drawParticles, drawWave } from "./draw";
@@ -345,27 +346,27 @@ export default function AudioVisualizerCanvas() {
 
 				<div className="flex w-full items-center gap-3 md:w-auto">
 					<span className="text-sm text-neutral-400">Sensitivity:</span>
-					<input
-						type="range"
-						min="0.5"
-						max="3"
+					<Range
+						aria-label="Sensitivity"
+						min={0.5}
+						max={3}
 						step="0.1"
 						value={sensitivity}
 						onChange={(e) => setSensitivity(parseFloat(e.target.value))}
-						className="flex-1 accent-violet-500 md:w-24 md:flex-none"
+						className="flex-1 md:w-24 md:flex-none"
 					/>
 				</div>
 
 				<div className="flex w-full items-center gap-3 md:w-auto">
 					<span className="text-sm text-neutral-400">Smoothing:</span>
-					<input
-						type="range"
-						min="0"
-						max="0.95"
+					<Range
+						aria-label="Smoothing"
+						min={0}
+						max={0.95}
 						step="0.05"
 						value={smoothing}
 						onChange={(e) => setSmoothing(parseFloat(e.target.value))}
-						className="flex-1 accent-violet-500 md:w-24 md:flex-none"
+						className="flex-1 md:w-24 md:flex-none"
 					/>
 				</div>
 			</div>

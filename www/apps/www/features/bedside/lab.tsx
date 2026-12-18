@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { Range } from "@/components/range";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { Finder } from "./finder";
 import {
@@ -210,8 +211,7 @@ export function TranslationLab() {
 
 				<label className="lt-reveal">
 					<span className="lt-reveal__end">Promise</span>
-					<input
-						type="range"
+					<Range
 						min={0}
 						max={100}
 						value={Math.round(reveal * 100)}

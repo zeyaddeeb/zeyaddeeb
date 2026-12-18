@@ -15,6 +15,7 @@ from understudy.schema import (
     Envelope,
     Reply,
     RollbackCommand,
+    SampleCommand,
     StatusCommand,
     TrainCommand,
 )
@@ -33,6 +34,8 @@ async def _dispatch(worker: Worker, command: Command) -> dict[str, Any]:
             future = worker.call(worker.cancel_training)
         case RollbackCommand():
             future = worker.call(worker.rollback)
+        case SampleCommand():
+            future = worker.call(lambda: worker.sample(command))
     return await asyncio.wrap_future(future)
 
 

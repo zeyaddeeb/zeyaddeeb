@@ -1,67 +1,64 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { WriteResult } from "@/lib/actions/result";
+import { useState, useTransition } from "react";
+import type { FieldValues, UseFormReturn } from "react-hook-form";
+import { fail, UNREACHABLE, type WriteResult } from "@/lib/actions/result";
 import type { Written } from "@/lib/actions/write";
 
-interface EditorActions {
-	save: () => Promise<WriteResult<Written>>;
-	savedHref: (written: Written) => string;
+interface EditorActions<Values extends FieldValues> {
+	form: UseFormReturn<Values>;
+	save: (values: Values) => Promise<WriteResult<Written>>;
+	savedHref: (written: Written, values: Values) => string;
 	remove?: () => Promise<WriteResult<void>>;
-	removedHref?: string;
+	removedHref: string;
 	noun: string;
 }
 
-export function useEditorActions({
+export function useEditorActions<Values extends FieldValues>({
+	form,
 	save,
 	savedHref,
 	remove,
 	removedHref,
 	noun,
-}: EditorActions) {
+}: EditorActions<Values>) {
 	const router = useRouter();
-	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [isDeleting, setIsDeleting] = useState(false);
+	const [isSubmitting, startSaving] = useTransition();
+	const [isDeleting, startDeleting] = useTransition();
 	const [error, setError] = useState<string | null>(null);
 
-	const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		setIsSubmitting(true);
-		setError(null);
+	const attempt = async <T>(
+		run: () => Promise<WriteResult<T>>,
+		hrefFor: (data: T) => string,
+	) => {
+		const result = await run().catch(() => fail(UNREACHABLE));
 
-		const result = await save();
-
-		if (result.success) {
-			router.push(savedHref(result.data));
-		} else {
-			setError(result.error);
-			setIsSubmitting(false);
-		}
+		if (result.success) router.push(hrefFor(result.data));
+		else setError(result.error);
 	};
 
-	const destroy = async () => {
-		if (!remove || !removedHref) return;
+	const submit = form.handleSubmit((values) => {
+		setError(null);
+		startSaving(() =>
+			attempt(
+				() => save(values),
+				(written) => savedHref(written, values),
+			),
+		);
+	});
 
+	const destroy = () => {
 		if (
+			!remove ||
 			!confirm(
 				`Are you sure you want to delete this ${noun}? This action cannot be undone.`,
 			)
-		) {
+		)
 			return;
-		}
 
-		setIsDeleting(true);
 		setError(null);
-
-		const result = await remove();
-
-		if (result.success) {
-			router.push(removedHref);
-		} else {
-			setError(result.error);
-			setIsDeleting(false);
-		}
+		startDeleting(() => attempt(remove, () => removedHref));
 	};
 
 	return {
