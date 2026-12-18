@@ -56,6 +56,9 @@ class Engine:
 
     base = serving = fresh
 
+    def save(self, params: dict[str, mx.array], path: Path) -> None:
+        mx.save_safetensors(str(path), params)
+
     def load(self, path: Path) -> dict[str, mx.array]:
         return mx.load(str(path))
 

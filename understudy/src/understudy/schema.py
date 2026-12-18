@@ -187,6 +187,22 @@ class TrainSpec(BaseModel):
     )
     replay_share: float = Field(default=0.4, ge=0.0, lt=1.0)
     preference_weight: float = Field(default=0.0, ge=0.0, le=1.0)
+    preference_mode: Literal["sequence", "diff"] = "sequence"
+    preference_beta: float = Field(default=1.0, gt=0.0)
+    preference_margin: float = Field(default=0.0, ge=0.0)
+    preference_ref: bool = False
+    kl_anchor_weight: float = Field(default=0.0, ge=0.0, le=10.0)
+    max_kl: float | None = Field(default=None, ge=0.0)
+    kl_budgets: dict[str, Annotated[float, Field(ge=0.0)]] = Field(
+        default_factory=dict
+    )
+    max_entropy_drop: float | None = Field(default=None, ge=0.0)
+    topk_kl: int = Field(default=64, ge=4, le=512)
+    gate_mode: Literal["threshold", "evalue"] = "threshold"
+    gate_alpha: float = Field(default=0.05, gt=0.0, lt=1.0)
+    gate_bound: float = Field(default=1.0, gt=0.0)
+    require_prospective: bool = False
+    scaling_mode: Literal["scalar", "vector"] = "scalar"
     eval_batch_size: int = Field(default=1, ge=1)
     checkpoint_every: int = Field(default=25, ge=1)
 
@@ -194,6 +210,8 @@ class TrainSpec(BaseModel):
     def single_pairs(self) -> TrainSpec:
         if self.preference_weight and self.batch_size != 1:
             raise ValueError("paired training needs batch size 1")
+        if self.kl_anchor_weight and self.batch_size != 1:
+            raise ValueError("KL anchoring needs batch size 1")
         return self
 
 

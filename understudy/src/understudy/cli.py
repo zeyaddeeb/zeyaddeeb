@@ -6,12 +6,15 @@ import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal, get_args, get_origin
 
 import httpx
 from pydantic import ValidationError
 
 from understudy import smoke
+from understudy.anatomy import PRESETS
 from understudy.control import send
+from understudy.distill import generate_distill_rows
 from understudy.fetch import llama_bin, llama_source
 from understudy.inbox import Inbox
 from understudy.loop import Loop, Settings, local_client
@@ -48,6 +51,39 @@ def _serve_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--max-waiting", type=int, default=8)
     p.add_argument("--memory-limit-gb", type=float, default=None)
     p.add_argument("--cache-gb", type=float, default=8.0)
+    p.add_argument(
+        "--lora-preset",
+        choices=tuple(sorted(PRESETS)),
+        default="default",
+    )
+    p.add_argument("--expert-mask", type=Path, default=None)
+
+
+def _add_model_field(
+    group: argparse.ArgumentParser,
+    name: str,
+    annotation: object,
+    default: object,
+) -> None:
+    flag = f"--{name.replace('_', '-')}"
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+    if annotation is bool or default is True or default is False:
+        if default:
+            group.add_argument(flag, action="store_false", default=True)
+        else:
+            group.add_argument(flag, action="store_true", default=False)
+        return
+    if origin is Literal:
+        group.add_argument(flag, choices=args, default=default)
+        return
+    if float in args and type(None) in args:
+        group.add_argument(flag, type=float, default=default)
+        return
+    if int in args and type(None) in args:
+        group.add_argument(flag, type=int, default=default)
+        return
+    group.add_argument(flag, type=type(default), default=default)
 
 
 def _ctl_parser(sub: argparse._SubParsersAction) -> None:
@@ -67,14 +103,18 @@ def _ctl_parser(sub: argparse._SubParsersAction) -> None:
         default=[],
         metavar="KIND=NATS",
     )
+    train.add_argument(
+        "--kl-budget",
+        dest="kl_budgets",
+        type=_budget,
+        action="append",
+        default=[],
+        metavar="KIND=NATS",
+    )
     for name, field in TrainSpec.model_fields.items():
-        if name in ("data", "drift_budgets"):
+        if name in ("data", "drift_budgets", "kl_budgets"):
             continue
-        train.add_argument(
-            f"--{name.replace('_', '-')}",
-            type=type(field.default),
-            default=field.default,
-        )
+        _add_model_field(train, name, field.annotation, field.default)
 
 
 def _link_parser(sub: argparse._SubParsersAction) -> None:
@@ -125,6 +165,59 @@ def _sync_parser(sub: argparse._SubParsersAction) -> None:
         default=[],
         metavar="KIND=NATS",
     )
+    p.add_argument(
+        "--kl-budget",
+        dest="kl_budgets",
+        type=_budget,
+        action="append",
+        default=[],
+        metavar="KIND=NATS",
+    )
+    p.add_argument(
+        "--preference-mode",
+        choices=("sequence", "diff"),
+        default=Settings.preference_mode,
+    )
+    p.add_argument(
+        "--preference-beta", type=float, default=Settings.preference_beta
+    )
+    p.add_argument(
+        "--preference-margin", type=float, default=Settings.preference_margin
+    )
+    p.add_argument("--preference-ref", action="store_true")
+    p.add_argument(
+        "--kl-anchor-weight", type=float, default=Settings.kl_anchor_weight
+    )
+    p.add_argument("--max-kl", type=float, default=Settings.max_kl)
+    p.add_argument(
+        "--max-entropy-drop", type=float, default=Settings.max_entropy_drop
+    )
+    p.add_argument(
+        "--gate-mode",
+        choices=("threshold", "evalue"),
+        default=Settings.gate_mode,
+    )
+    p.add_argument("--gate-alpha", type=float, default=Settings.gate_alpha)
+    p.add_argument("--gate-bound", type=float, default=Settings.gate_bound)
+    p.add_argument("--require-prospective", action="store_true")
+    p.add_argument(
+        "--scaling-mode",
+        choices=("scalar", "vector"),
+        default=Settings.scaling_mode,
+    )
+    p.add_argument(
+        "--edit-half-life-days",
+        type=float,
+        default=Settings.edit_half_life_days,
+    )
+    p.add_argument("--supersede-themes", action="store_true")
+    p.add_argument("--passes", type=float, default=Settings.passes)
+    p.add_argument("--max-iters", type=int, default=Settings.max_iters)
+    p.add_argument(
+        "--evolving-replay", type=int, default=Settings.evolving_replay
+    )
+    p.add_argument("--active-pool", type=int, default=Settings.active_pool)
+    p.add_argument("--symmetric-choose", action="store_true")
 
 
 def _link(args: argparse.Namespace) -> None:
@@ -160,6 +253,26 @@ def sync_settings(args: argparse.Namespace) -> Settings:
         min_gain=args.min_gain,
         replay_share=args.replay_share,
         preference_weight=args.preference_weight,
+        preference_mode=args.preference_mode,
+        preference_beta=args.preference_beta,
+        preference_margin=args.preference_margin,
+        preference_ref=args.preference_ref,
+        kl_anchor_weight=args.kl_anchor_weight,
+        max_kl=args.max_kl,
+        kl_budgets=dict(args.kl_budgets),
+        max_entropy_drop=args.max_entropy_drop,
+        gate_mode=args.gate_mode,
+        gate_alpha=args.gate_alpha,
+        gate_bound=args.gate_bound,
+        require_prospective=args.require_prospective,
+        scaling_mode=args.scaling_mode,
+        edit_half_life_days=args.edit_half_life_days,
+        supersede_themes=args.supersede_themes,
+        passes=args.passes,
+        max_iters=args.max_iters,
+        evolving_replay=args.evolving_replay,
+        active_pool=args.active_pool,
+        symmetric_choose=args.symmetric_choose,
         max_seq_length=args.max_seq_length,
         drift_budgets=dict(args.drift_budgets),
     )
@@ -246,6 +359,7 @@ def train_spec(args: argparse.Namespace) -> TrainSpec:
         if name != "data"
     }
     values["drift_budgets"] = dict(args.drift_budgets)
+    values["kl_budgets"] = dict(args.kl_budgets)
     return TrainSpec(data=args.data.resolve(), **values)
 
 
@@ -264,6 +378,133 @@ def _ctl(args: argparse.Namespace) -> None:
     print(json.dumps(reply.model_dump(exclude_none=True), indent=2))
     if not reply.ok:
         raise SystemExit(1)
+
+
+def _research_parser(sub: argparse._SubParsersAction) -> None:
+    routing = sub.add_parser(
+        "routing", help="map MoE routing overlap and write an expert mask"
+    )
+    routing.add_argument("--model", type=Path, required=True)
+    routing.add_argument("--data", type=Path, required=True)
+    routing.add_argument("--per-layer", type=int, default=16)
+    routing.add_argument("--max-seq-length", type=int, default=1024)
+    routing.add_argument("--out", type=Path, default=None)
+    abl = sub.add_parser(
+        "ablate", help="compare Qwen4 LoRA presets on one dataset"
+    )
+    abl.add_argument("--model", type=Path, required=True)
+    abl.add_argument("--data", type=Path, required=True)
+    abl.add_argument(
+        "--preset",
+        dest="presets",
+        action="append",
+        choices=tuple(sorted(PRESETS)),
+        default=[],
+    )
+    abl.add_argument("--iters", type=int, default=40)
+    abl.add_argument("--learning-rate", type=float, default=1e-5)
+    abl.add_argument("--rank", type=int, default=8)
+    abl.add_argument("--scale", type=float, default=20.0)
+    abl.add_argument("--replay-share", type=float, default=0.4)
+    abl.add_argument("--max-seq-length", type=int, default=1024)
+    abl.add_argument(
+        "--scaling-mode", choices=("scalar", "vector"), default="scalar"
+    )
+    abl.add_argument(
+        "--gate-mode", choices=("threshold", "evalue"), default="threshold"
+    )
+    abl.add_argument("--max-kl", type=float, default=None)
+    abl.add_argument(
+        "--mode", choices=("components", "objectives"), default="components"
+    )
+    abl.add_argument(
+        "--seed", dest="seeds", action="append", type=int, default=[]
+    )
+    abl.add_argument("--all-strengths", action="store_true")
+    abl.add_argument("--expert-mask", type=Path, default=None)
+    abl.add_argument("--out", type=Path, default=None)
+    dist = sub.add_parser(
+        "distill",
+        help="offline experiment: write unreviewed rows from profile.json",
+    )
+    dist.add_argument("--state", type=Path, default=STATE)
+    dist.add_argument("--server", default=Settings.server)
+    dist.add_argument("--api-key-file", type=Path, default=None)
+    dist.add_argument("--count", type=int, default=12)
+    dist.add_argument("--out", type=Path, required=True)
+
+
+def _run_research(args: argparse.Namespace) -> None:
+    from understudy import ablate
+
+    if args.command == "routing":
+        print(
+            ablate.run_routing(
+                args.model,
+                args.data,
+                per_layer=args.per_layer,
+                max_seq_length=args.max_seq_length,
+                out_dir=args.out,
+            )
+        )
+        return
+    if args.command == "ablate":
+        if args.mode == "objectives":
+            preset = args.presets[0] if args.presets else "default"
+            out = ablate.run_objective_ablation(
+                args.model,
+                args.data,
+                preset=preset,
+                iters=args.iters,
+                learning_rate=args.learning_rate,
+                rank=args.rank,
+                scale=args.scale,
+                replay_share=args.replay_share,
+                max_seq_length=args.max_seq_length,
+                expert_mask=args.expert_mask,
+                out_dir=args.out,
+            )
+            print(out)
+            print((out / "report.md").read_text())
+            return
+        presets = (
+            tuple(args.presets)
+            if args.presets
+            else ablate.DEFAULT_ABLATION_PRESETS
+        )
+        out = ablate.run_ablation(
+            args.model,
+            args.data,
+            presets=presets,
+            iters=args.iters,
+            learning_rate=args.learning_rate,
+            rank=args.rank,
+            scale=args.scale,
+            replay_share=args.replay_share,
+            max_seq_length=args.max_seq_length,
+            scaling_mode=args.scaling_mode,
+            gate_mode=args.gate_mode,
+            max_kl=args.max_kl,
+            expert_mask=args.expert_mask,
+            seeds=tuple(args.seeds) if args.seeds else (0,),
+            all_strengths=args.all_strengths,
+            out_dir=args.out,
+        )
+        print(out)
+        print((out / "report.md").read_text())
+        return
+    inbox = Inbox(args.state)
+    profile = Profile.load(inbox.folder)
+    key = args.api_key_file.read_text().strip() if args.api_key_file else None
+    settings = Settings(state=args.state, server=args.server, api_key=key)
+    day = datetime.now(UTC).date().isoformat()
+    with local_client(settings) as local:
+        rows = generate_distill_rows(
+            local, profile, inbox.items(), day, args.count
+        )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    print(json.dumps({"out": str(args.out), "rows": len(rows)}))
 
 
 def parser() -> argparse.ArgumentParser:
@@ -300,6 +541,7 @@ def parser() -> argparse.ArgumentParser:
     check.add_argument("--model", type=Path, required=True)
     check.add_argument("--iters", type=int, default=100)
     check.add_argument("--memory-limit-gb", type=float, default=None)
+    _research_parser(sub)
     return parser
 
 
@@ -348,6 +590,8 @@ def main() -> None:
                     max_waiting=args.max_waiting,
                     memory_limit_gb=args.memory_limit_gb,
                     cache_gb=args.cache_gb,
+                    lora_preset=args.lora_preset,
+                    expert_mask=args.expert_mask,
                 )
             )
         case "ctl":
@@ -375,6 +619,8 @@ def main() -> None:
                 memory_limit_gb=args.memory_limit_gb,
             )
             print(out)
+        case "routing" | "ablate" | "distill":
+            _run_research(args)
 
 
 if __name__ == "__main__":

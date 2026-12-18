@@ -7,34 +7,53 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
 from understudy import curriculum, dataset
+from understudy.acquisition import EditPredictor, rank_candidates
 from understudy.checks import checks
 from understudy.control import send
 from understudy.data import OwnerFileError, read_jsonl
-from understudy.draft import ORDER, draft
+from understudy.draft import (
+    DRAFT_TOKENS,
+    ORDER,
+    TOOLBOX,
+    _answer,
+    chat_messages,
+    draft,
+)
 from understudy.inbox import Inbox, Item
 from understudy.memory import Profile
 from understudy.probes import (
     AGENT,
     AGENT_REPLAY,
+    ANCHOR_TOKENS,
     GENERAL,
     REPLAY,
     agent_rows,
     anchor_digest,
     answers,
+    evolving_replay_prompts,
+    evolving_replay_rows,
 )
 from understudy.schema import (
     Command,
     Reply,
+    SampleCommand,
     StatusCommand,
     TrainCommand,
     TrainSpec,
 )
-from understudy.site import Proposal, Run, Series, Site, Status, Training
+from understudy.site import (
+    Proposal,
+    Run,
+    Series,
+    Site,
+    Status,
+    Training,
+)
 from understudy.store import Store, write_text
 
 POST_BATCH = 50
@@ -70,6 +89,26 @@ class Settings:
     max_seq_length: int = 4096
     drift_budgets: dict[str, float] = field(default_factory=dict)
     timeout: float = 600.0
+    preference_mode: Literal["sequence", "diff"] = "sequence"
+    preference_beta: float = 1.0
+    preference_margin: float = 0.0
+    preference_ref: bool = False
+    kl_anchor_weight: float = 0.0
+    max_kl: float | None = None
+    kl_budgets: dict[str, float] = field(default_factory=dict)
+    max_entropy_drop: float | None = None
+    gate_mode: Literal["threshold", "evalue"] = "threshold"
+    gate_alpha: float = 0.05
+    gate_bound: float = 1.0
+    require_prospective: bool = False
+    scaling_mode: Literal["scalar", "vector"] = "scalar"
+    edit_half_life_days: float | None = None
+    supersede_themes: bool = False
+    passes: float = 2.0
+    max_iters: int = 400
+    evolving_replay: int = 0
+    active_pool: int = 0
+    symmetric_choose: bool = False
 
 
 class Loop:
@@ -171,6 +210,8 @@ class Loop:
             note="" if card.series else "\n".join(guidance),
             context=card.context,
             temperature=0.0 if card.series else 0.7,
+            randomize_choose=not self.settings.symmetric_choose,
+            symmetric_choose=self.settings.symmetric_choose,
         )
         if not made:
             return None, reason
@@ -183,6 +224,61 @@ class Loop:
             if card.trajectory == "new"
             else card.trajectory,
         ), ""
+
+    def _predictor(self, history: dict[str, Item]) -> EditPredictor:
+        samples = [
+            (
+                item.proposal.kind,
+                item.theme or item.proposal.title,
+                len(item.proposal.context[-1].content),
+                dataset.edit_distance(
+                    item.proposal.draft, item.decision.final
+                ),
+            )
+            for item in history.values()
+            if item.decision is not None
+            and item.decision.final is not None
+            and item.decision.verdict != "denied"
+            and not item.versions
+            and not item.series
+        ]
+        predictor = EditPredictor()
+        predictor.fit(samples)
+        return predictor
+
+    def _second_action(self, entry: Item) -> Any:
+        if entry.versions or entry.series:
+            return None
+        if self.local.base_url.host not in ("127.0.0.1", "localhost", "::1"):
+            return None
+        tools = TOOLBOX if entry.proposal.kind == "task" else []
+        body: dict[str, Any] = {
+            "messages": chat_messages(entry.proposal.context),
+            "temperature": 0.7,
+            "max_tokens": DRAFT_TOKENS,
+            "reasoning_effort": "none",
+        }
+        if tools:
+            body["tools"] = [tool.openai() for tool in tools]
+        try:
+            action, _ = _answer(self.local, body, tools)
+            return action
+        except httpx.HTTPError, ValueError, KeyError, IndexError, TypeError:
+            return None
+
+    def _commit_entries(self, entries: list[Item]) -> list[Proposal]:
+        new: list[Proposal] = []
+        for entry in entries:
+            self.inbox.propose(
+                [entry.proposal],
+                theme=entry.theme,
+                practice_of=entry.practice_of,
+                series=entry.series,
+                trajectory=entry.trajectory,
+                versions=entry.versions,
+            )
+            new.append(entry.proposal)
+        return new
 
     def draft(
         self, status: dict[str, Any], day: str, profile: Profile
@@ -222,9 +318,11 @@ class Loop:
         done_keys |= self.inbox.failed_keys(day)
         attempts = made + self.inbox.failures(day)
         budget = 2 * self.settings.per_day
-        new: list[Proposal] = []
+        pool_target = max(want, self.settings.active_pool)
+        persist_each = self.settings.active_pool <= want
+        gathered: list[Item] = []
         for card in schedule:
-            if len(new) >= want or attempts >= budget:
+            if len(gathered) >= pool_target or attempts >= budget:
                 break
             key = curriculum.card_key(card)
             if key in done_keys:
@@ -240,16 +338,38 @@ class Loop:
             if entry is None:
                 self.inbox.failed(day, card.plan.kind, reason[:300], key=key)
                 continue
-            self.inbox.propose(
-                [entry.proposal],
-                theme=entry.theme,
-                practice_of=entry.practice_of,
-                series=entry.series,
-                trajectory=entry.trajectory,
-                versions=entry.versions,
-            )
-            new.append(entry.proposal)
-        return new
+            if persist_each:
+                self._commit_entries([entry])
+            gathered.append(entry)
+        if persist_each:
+            return [entry.proposal for entry in gathered[:want]]
+        if len(gathered) > want:
+            pinned = [
+                e
+                for e in gathered
+                if e.versions or e.series or e.trajectory or e.practice_of
+            ]
+            flexible = [e for e in gathered if e not in pinned]
+            slots = max(0, want - len(pinned))
+            predictor = self._predictor(history)
+            scored_inputs = []
+            for entry in flexible:
+                alt = self._second_action(entry)
+                drafts = [entry.proposal.draft]
+                if alt is not None:
+                    drafts.append(alt)
+                scored_inputs.append(
+                    (
+                        entry.proposal.kind,
+                        entry.theme or entry.proposal.title,
+                        len(entry.proposal.context[-1].content),
+                        drafts,
+                    )
+                )
+            ranked = rank_candidates(scored_inputs, predictor)
+            chosen = pinned + [flexible[r.index] for r in ranked[:slots]]
+            return self._commit_entries(chosen[:want])
+        return self._commit_entries(gathered[:want])
 
     def _anchor_key(self, status: dict[str, Any]) -> dict[str, str]:
         engine = status.get("engine") or {}
@@ -329,6 +449,48 @@ class Loop:
             return f"one run a day; the next after {resume}"
         return None
 
+    def _last_promoted_at(self) -> datetime | None:
+        for event in reversed(self.store.events()):
+            if event["event"] == "promoted":
+                return datetime.fromtimestamp(float(event["at"]), UTC)
+        return None
+
+    def _evolving_replay(
+        self, status: dict[str, Any], day: str
+    ) -> list[dict[str, Any]]:
+        count = self.settings.evolving_replay
+        if count <= 0:
+            return []
+        path = self.inbox.folder / "anchors" / f"evolving-{day}.jsonl"
+        if path.exists():
+            return read_jsonl(path)
+        seed = int(hashlib.sha256(day.encode()).hexdigest()[:8], 16)
+        if status["serving"] is None:
+            rows = evolving_replay_rows(self.local, count, seed=seed)
+        else:
+            rows = []
+            for prompt in evolving_replay_prompts(count, seed=seed):
+                reply = self.control(
+                    SampleCommand(
+                        adapter=None, prompt=prompt, limit=ANCHOR_TOKENS
+                    )
+                )
+                if not reply.ok or not reply.result:
+                    raise RuntimeError(
+                        f"base replay sample failed: {reply.error}"
+                    )
+                rows.append(
+                    {
+                        "kind": "replay",
+                        "prompt": prompt,
+                        "completion": reply.result["text"],
+                    }
+                )
+        if rows:
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            write_text(path, "".join(json.dumps(r) + "\n" for r in rows))
+        return rows
+
     def train(self, status: dict[str, Any], day: str) -> str:
         if status["training"] is not None:
             return "a run is in progress"
@@ -346,7 +508,8 @@ class Loop:
                     m.role == "user" and m.content.strip() in reserved
                     for m in item.proposal.context
                 )
-            }
+            },
+            supersede_themes=self.settings.supersede_themes,
         )
         chosen = dataset.split(examples)
         if chosen is None:
@@ -364,26 +527,50 @@ class Loop:
                 "the drift anchors must be the base model's answers, but an "
                 "adapter is being served; roll back to the base first"
             )
+        general_rows, replay_rows = anchors
+        extra_replay = self._evolving_replay(status, day)
+        if extra_replay:
+            replay_rows = [*replay_rows, *extra_replay]
         digest = hashlib.sha256("\n".join(chosen.ids).encode()).hexdigest()
         folder = self.inbox.folder / "rounds" / f"{day}-{digest[:8]}"
         dataset.write(
             folder,
             chosen,
-            *anchors,
+            general_rows,
+            replay_rows,
             paired=bool(self.settings.preference_weight),
+            now=self.now(),
+            half_life_days=self.settings.edit_half_life_days,
+            promoted_at=self._last_promoted_at(),
         )
         dataset.write_jsonl(folder / "checks.jsonl", tests)
         spec = TrainSpec(
             data=folder.resolve(),
             iters=dataset.iterations(
-                len(chosen.train), self.settings.replay_share
+                len(chosen.train),
+                self.settings.replay_share,
+                passes=self.settings.passes,
+                max_iters=self.settings.max_iters,
             ),
             learning_rate=self.settings.learning_rate,
             min_gain=self.settings.min_gain,
+            drift_budgets=self.settings.drift_budgets,
             replay_share=self.settings.replay_share,
             preference_weight=self.settings.preference_weight,
+            preference_mode=self.settings.preference_mode,
+            preference_beta=self.settings.preference_beta,
+            preference_margin=self.settings.preference_margin,
+            preference_ref=self.settings.preference_ref,
+            kl_anchor_weight=self.settings.kl_anchor_weight,
+            max_kl=self.settings.max_kl,
+            kl_budgets=self.settings.kl_budgets,
+            max_entropy_drop=self.settings.max_entropy_drop,
+            gate_mode=self.settings.gate_mode,
+            gate_alpha=self.settings.gate_alpha,
+            gate_bound=self.settings.gate_bound,
+            require_prospective=self.settings.require_prospective,
+            scaling_mode=self.settings.scaling_mode,
             max_seq_length=self.settings.max_seq_length,
-            drift_budgets=self.settings.drift_budgets,
         )
         reply = self.control(TrainCommand(cmd="train", spec=spec))
         if not reply.ok:

@@ -18,7 +18,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "turbo": "^2.11.17",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "engines": {
     "node": ">=22"
@@ -29,7 +29,7 @@
     "packages/*"
   ],
   "catalog": {
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "framer-motion": "^15.0.3",
     "next": "16.5.3",
@@ -42,7 +42,7 @@
     "@types/node": "26.6.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "19.3.0",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   }

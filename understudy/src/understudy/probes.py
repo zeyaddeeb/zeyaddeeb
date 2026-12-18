@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import time
 from typing import Any
 
@@ -89,6 +90,84 @@ AGENT_REPLAY = (
     "Find where the database URL is configured.",
     "Read package.json and tell me the test command.",
 )
+EXTRA_REPLAY = (
+    "Write a Python function that merges two sorted lists.",
+    "Explain eventual consistency in three sentences.",
+    "Write a SQL query to find duplicate emails in a users table.",
+    "How do you cancel a context in Go?",
+    "Write a TypeScript type guard for a string array.",
+    "Compare TCP and UDP with one practical example each.",
+    "Write a Rust function that reads a file into a String.",
+    "What is the difference between optimistic and pessimistic locking?",
+    "Write a git command to show commits touching one file.",
+    "Explain what a bloom filter trades off.",
+    "Draft a concise note asking a teammate to rerun CI.",
+    "How do you debug high tail latency in a web service?",
+    "Write a short apology for missing a chat message yesterday.",
+    "Explain consistent hashing without equations.",
+    "Write a Python context manager that times a block of code.",
+    "What causes a thundering herd after a cache flush?",
+    "Suggest a polite way to ask for a clearer bug report.",
+    "Explain copy-on-write in plain language.",
+    "Write a shell command to find files larger than 100 MB.",
+    "What does idempotency mean for a retryable API?",
+    "Describe a rainy harbor at dusk in two sentences.",
+    "Explain how TLS verifies a server certificate.",
+    "Write a short check-in message before a release freeze.",
+    "What is the difference between authentication and authorization?",
+    "Write a CSS rule that centers a single child with grid.",
+    "Explain backpressure in streaming data pipelines.",
+    "Give one tip for reviewing a large pull request.",
+    "Describe the sound of gravel under boots.",
+)
+EXTRA_AGENT_REPLAY = (
+    "Check git status and summarize uncommitted edits.",
+    "Search for TODO comments inside src/.",
+    "Read pyproject.toml and list the test dependencies.",
+    "Find all callers of parse_config in the repo.",
+    "Run the linter and report any errors.",
+    "Open Makefile and tell me the build target.",
+)
+
+
+def _select_replay_prompts(
+    count: int, *, seed: int, include_agents: bool
+) -> tuple[list[tuple[str, str]], list[str]]:
+    rng = random.Random(seed)
+    pool = [("replay", p) for p in EXTRA_REPLAY]
+    agent_pool = list(EXTRA_AGENT_REPLAY) if include_agents else []
+    rng.shuffle(pool)
+    rng.shuffle(agent_pool)
+    n_agent = min(len(agent_pool), max(0, count // 6))
+    n_text = min(len(pool), count - n_agent)
+    return pool[:n_text], agent_pool[:n_agent]
+
+
+def evolving_replay_rows(
+    client: httpx.Client,
+    count: int,
+    *,
+    seed: int = 0,
+    include_agents: bool = True,
+) -> list[dict[str, Any]]:
+    if count <= 0:
+        return []
+    text_prompts, agent_prompts = _select_replay_prompts(
+        count, seed=seed, include_agents=include_agents
+    )
+    rows = answers(client, text_prompts)
+    if agent_prompts:
+        rows += agent_rows(client, "replay", tuple(agent_prompts))
+    return rows
+
+
+def evolving_replay_prompts(count: int, *, seed: int = 0) -> list[str]:
+    if count <= 0:
+        return []
+    text_prompts, _ = _select_replay_prompts(
+        count, seed=seed, include_agents=False
+    )
+    return [prompt for _, prompt in text_prompts]
 
 
 def ask(client: httpx.Client, prompt: str, max_tokens: int) -> dict[str, Any]:

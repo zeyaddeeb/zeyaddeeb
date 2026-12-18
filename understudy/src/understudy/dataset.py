@@ -63,8 +63,50 @@ def accepted(items: dict[str, Item]) -> list[Example]:
     ]
 
 
-def usable(items: dict[str, Item]) -> list[Example]:
-    examples = accepted(items)
+def supersede_by_theme(items: dict[str, Item]) -> dict[str, Item]:
+    latest: dict[tuple[str, str], str] = {}
+    ordered = sorted(
+        items.items(),
+        key=lambda pair: (
+            pair[1].decision.decided_at
+            if pair[1].decision is not None
+            else pair[1].proposal.created_at
+        ),
+    )
+    dropped: set[str] = set()
+    for key, item in ordered:
+        if not item.theme or item.versions or item.series:
+            continue
+        if item.decision is None or item.decision.verdict == "denied":
+            continue
+        topic = (item.proposal.kind, item.theme.casefold())
+        previous = latest.get(topic)
+        if previous is not None:
+            dropped.add(previous)
+        latest[topic] = key
+    return {k: v for k, v in items.items() if k not in dropped}
+
+
+def sample_weight(
+    example: Example,
+    *,
+    now: datetime | None = None,
+    half_life_days: float | None = None,
+) -> float:
+    if half_life_days is None or now is None:
+        return 1.0
+    if half_life_days <= 0.0:
+        raise ValueError("half_life_days must be positive")
+    age_seconds = max(0.0, (now - example.decision.decided_at).total_seconds())
+    age_days = age_seconds / 86400.0
+    return 0.5 ** (age_days / half_life_days)
+
+
+def usable(
+    items: dict[str, Item], *, supersede_themes: bool = False
+) -> list[Example]:
+    source = supersede_by_theme(items) if supersede_themes else items
+    examples = accepted(source)
     edited = [e for e in examples if e.decision.verdict == "edited"]
     approved = sorted(
         (e for e in examples if e.decision.verdict == "approved"),
@@ -135,9 +177,15 @@ def split(examples: list[Example]) -> Split | None:
     return Split(train, valid)
 
 
-def iterations(train: int, replay_share: float) -> int:
+def iterations(
+    train: int,
+    replay_share: float,
+    *,
+    passes: float = 2.0,
+    max_iters: int = 400,
+) -> int:
     mixed = train / (1.0 - replay_share)
-    return max(1, min(400, round(2 * mixed)))
+    return max(1, min(max_iters, round(passes * mixed)))
 
 
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -151,17 +199,37 @@ def write(
     replay: list[dict[str, Any]],
     *,
     paired: bool = False,
+    now: datetime | None = None,
+    half_life_days: float | None = None,
+    promoted_at: datetime | None = None,
+    distill_rows: list[dict[str, Any]] | None = None,
 ) -> None:
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     train = []
     for example in chosen.train:
         entry = row(example)
+        if half_life_days is not None and now is not None:
+            entry["sample_weight"] = round(
+                sample_weight(example, now=now, half_life_days=half_life_days),
+                6,
+            )
         if paired and example.decision.verdict == "edited":
             old = row(replace(example, final=example.proposal.draft))
             entry["rejected"] = old["messages"][-1]
         train.append(entry)
+    if distill_rows:
+        train.extend(distill_rows)
+    valid_rows = []
+    for example in chosen.valid:
+        entry = row(example)
+        if (
+            promoted_at is not None
+            and example.decision.decided_at > promoted_at
+        ):
+            entry["prospective"] = True
+        valid_rows.append(entry)
     write_jsonl(folder / "train.jsonl", train)
-    write_jsonl(folder / "valid.jsonl", [row(e) for e in chosen.valid])
+    write_jsonl(folder / "valid.jsonl", valid_rows)
     write_jsonl(folder / "general.jsonl", general)
     write_jsonl(folder / "replay.jsonl", replay)
 

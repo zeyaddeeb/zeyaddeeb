@@ -33,6 +33,8 @@ class Options:
     max_waiting: int
     memory_limit_gb: float | None
     cache_gb: float
+    lora_preset: str = "default"
+    expert_mask: Path | None = None
 
 
 def loopback(host: str) -> bool:
@@ -62,6 +64,8 @@ def run(options: Options) -> None:
         scale=options.scale,
         memory_limit_gb=options.memory_limit_gb,
         cache_gb=options.cache_gb,
+        lora_preset=options.lora_preset,
+        expert_mask=options.expert_mask,
     )
     log.info("loaded %s in %.1f s", options.model, engine.load_seconds)
     store = Store(options.state)

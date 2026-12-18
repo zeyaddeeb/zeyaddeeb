@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from collections import defaultdict
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -102,6 +104,26 @@ def load_split(path: Path, tokenizer: Tokenizer) -> list[Example]:
     if not rows:
         raise ValueError(f"{path} is empty")
     return [tokenize(row, tokenizer) for row in rows]
+
+
+@dataclass(frozen=True)
+class RowMeta:
+    weight: float = 1.0
+    prospective: bool = False
+
+
+def load_split_meta(path: Path) -> list[RowMeta]:
+    rows = read_jsonl(path)
+    out: list[RowMeta] = []
+    for row in rows:
+        raw_w = row.get("sample_weight", 1.0)
+        weight = float(raw_w)
+        if not math.isfinite(weight) or weight < 0.0:
+            raise ValueError(f"invalid sample_weight {raw_w!r} in {path}")
+        out.append(
+            RowMeta(weight=weight, prospective=bool(row.get("prospective")))
+        )
+    return out
 
 
 def mix_replay(

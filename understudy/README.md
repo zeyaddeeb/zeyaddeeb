@@ -495,5 +495,78 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
+## Research features
+
+All new options default to the baseline behavior above so existing runs,
+review payloads and anchor fingerprints stay unchanged.
+
+- **Two-sided drift gating (`drift.py`, `gate.py`, `engine.py`):**
+  Every run now records top-k lumped forward KL `D_KL(base || candidate)`
+  (non-negative lower bound via log-sum inequality) and full-vocabulary
+  entropy delta on `general.jsonl` alongside NLL drift. Scoring runs
+  chunked (`128` tokens at a time) inside MLX's allocator rather than
+  copying full float64 logits to CPU; verify peak memory on magenta for
+  your longest `general.jsonl` rows. Pass `--max-kl`,
+  `--kl-budget tools=NATS` (repeatable), or `--max-entropy-drop` to
+  `ctl train` or `sync` to catch mode sharpening. Inspect the logged
+  `kl` values before setting a threshold: `0.05` is too tight for
+  40-step runs on `default`. `--evolving-replay N`
+  draws extra base-model replay rows from the extended prompt pools in
+  `probes.py` and caches them daily (using `SampleCommand(adapter=None)`
+  for text rows while an adapter is serving).
+- **Diff-localized preference optimization and reference KL anchoring
+  (`diff.py`, `engine.py`):** Pass `--preference-mode diff` with
+  `--preference-weight` (and optional `--preference-beta`,
+  `--preference-margin`, `--preference-ref`) to align `draft` and
+  `final` tokens and focus the contrastive term on changed spans plus
+  divergence boundaries, with an optional zero-memory base reference
+  computed by temporarily zeroing `lora_b`. `--kl-anchor-weight` adds
+  in-process forward-KL anchoring on response tokens (unchanged tokens
+  only in `diff` mode).
+- **Anytime-valid and prospective gating (`stats.py`, `dataset.py`,
+  `gate.py`):** `--gate-mode evalue --gate-alpha 0.05` replaces the
+  fixed margin with a permutation-averaged predictable betting e-value
+  over per-item `(serving - candidate)` validation deltas, spending the
+  threshold across the full trial budget (`trial_budget / alpha`). It
+  requires substantial held-out data: even with zero noise, a `0.1` nat
+  gain at `trial_budget=4` needs `n=52` validation items (60–75+ with
+  variance, over two months at five reviews a day with 1/6 held out),
+  so `threshold` stays the default. `dataset.write` tags held-out
+  items decided after the last promotion as `prospective`, and
+  `--require-prospective` fails when none exist or when their mean gain
+  is not positive.
+- **Qwen4 architectural anatomy, routed-expert masking, and vector
+  WiSE-FT (`anatomy.py`, `anatomy_mlx.py`, `ablate.py`):** `serve`
+  accepts `--lora-preset` (`default`, `shared_only`, `hyper_only`,
+  `routed_experts`) and `--expert-mask`. Run `routing` to capture
+  per-domain MoE histograms, cosine/JS overlap, and an owner-specialized
+  expert mask that leaves unselected expert weights unchanged (zero
+  delta and zero gradient; code and tool prompts can still route
+  through selected experts). `save()` and `load()` verify the saved
+  `expert_mask` metadata matches the server's mask. Run `ablate` to
+  compare presets with NLL drift, KL, entropy shift and
+  `--scaling-mode vector` (per-group WiSE-FT multipliers at eval time),
+  or `--mode objectives` to compare SFT, sequence pairing, and diff
+  pairing. `detect_mtp` reports honestly that
+  `mlx_lm.models.qwen4_exp.checkpoint` skips `mtp.*` weights, so
+  MTP-based online drift detection is not available on the current
+  runtime.
+- **Active acquisition and temporal decay (`acquisition.py`, `draft.py`,
+  `loop.py`):** `_choose()` randomizes A/B order inside `sync`
+  (`--symmetric-choose` checks both orders). `sync` accepts
+  `--active-pool N`, `--edit-half-life-days`, `--supersede-themes`,
+  `--passes`, and `--max-iters` (raising the default 400-step ceiling).
+  Automatic `sync` never mixes in unreviewed synthetic completions;
+  `distill` remains only as a standalone offline CLI command that
+  writes unreviewed `profile.json`-conditioned rows to a file, which
+  goes against the owner-reviewed-only premise of the project and bakes
+  private profile preferences into any adapter trained on it.
+
+```sh
+uv run understudy routing --model <mlx dir> --data <data dir>
+uv run understudy ablate --model <mlx dir> --data <data dir> --scaling-mode vector
+uv run understudy distill --state runs/state --count 12 --out runs/distill.jsonl
+```
+
 `runs/` and `.cache/` are ignored by git. Once personal text is
 involved, adapters encode it, so they never leave the owner's machines.
