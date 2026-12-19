@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.21.3] - 2026-12-19
+
+### Bug Fixes
+
+- Update bun
+
 ## [www-v0.21.2] - 2026-12-18
 
 ### Bug Fixes
