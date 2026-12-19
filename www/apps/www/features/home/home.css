@@ -151,6 +151,37 @@
 	}
 }
 
+@container poster (aspect-ratio > 1 / 1) and (max-width: 970px) {
+	.poster__head .mobile-details__toggle {
+		top: calc(100% + 10px);
+		left: 0;
+	}
+	.poster__head .mobile-details__content {
+		top: calc(100% + 43px);
+	}
+}
+@container poster (aspect-ratio > 1 / 1) and (min-width: 1200px) and (
+	max-width: 1340px
+) {
+	.home__links {
+		margin-top: 6px;
+	}
+	.poster__head .mobile-details__content {
+		margin-top: calc(var(--u) * 0.21);
+	}
+}
+@container poster (max-height: 610px) and (aspect-ratio > 1 / 1) {
+	.poster__head .mobile-details__content {
+		margin-top: 14px;
+	}
+	.home__intro {
+		font-size: 15px;
+	}
+	.home__links {
+		margin-top: 2px;
+	}
+}
+
 .home__more {
 	padding-block: clamp(48px, 9vw, 120px) clamp(48px, 8vw, 96px);
 }

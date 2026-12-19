@@ -47,6 +47,7 @@ import {
 	turned,
 	XHEIGHT,
 } from "./bauspiel";
+import { PosterMotif } from "./poster-motif";
 import { type Form, type Shape, type Spot, scenes, shapes } from "./scenes";
 import "./poster.css";
 
@@ -56,6 +57,7 @@ const DRAG_SLOP = 4;
 const NOTICED = 700;
 const OP_LIMIT = 4000;
 const STOPS = scenes.length + 1;
+const ARCH_INDEX = kit.findIndex((piece) => piece.id === "slab");
 
 const depth: Record<Shape, number> = {
 	block: 0.2,
@@ -115,7 +117,11 @@ function spot(land: Spot, port: Spot) {
 		[`--${key}s`]: `var(--${value.stop ?? "red"})`,
 	});
 
-	return { ...side(land, "l"), ...side(port, "p") } as CSSProperties;
+	return {
+		...side(land, "l"),
+		...side(port, "p"),
+		"--lines": land.lines,
+	} as CSSProperties;
 }
 
 function frame(box: Box) {
@@ -180,7 +186,9 @@ export function Poster({ head }: { head: ReactNode }) {
 	const reduced = useReducedMotion();
 	const [active, setActive] = useState(0);
 	const [preview, setPreview] = useState<number | null>(null);
-	const [playing, setPlaying] = useState(true);
+	const [playing, setPlaying] = useState(false);
+	const [hint, setHint] = useState<"intro" | "replay" | null>("intro");
+	const [muted, setMuted] = useState(false);
 	const [hovering, setHovering] = useState(false);
 	const [local, setLocal] = useState("");
 	const [selected, setSelected] = useState<number | null>(null);
@@ -204,9 +212,20 @@ export function Poster({ head }: { head: ReactNode }) {
 	const { layout, order } = useMemo(() => fold(log), [log]);
 	const full = shared && sequence.length >= OP_LIMIT;
 	const connected = status === "online" && peers !== null;
-	const count = connected ? String(peers).padStart(2, "0") : "—";
+	const count = connected ? String(peers).padStart(2, "0") : "";
 	const shown = preview ?? active;
 	const playMode = shown === 0;
+	const pristine = isInitial(layout);
+
+	const idle =
+		playMode && !playing && !drag && selected === null && pristine && !full;
+	const showHint = idle && shouldRun && hint;
+	const bounce = idle && shouldRun && !hint && !muted;
+
+	useEffect(() => {
+		if (!idle || reduced) setHint(null);
+	}, [idle, reduced]);
+
 	const scene = playMode ? null : scenes[shown - 1];
 	const auto = playing && !reduced;
 	const running =
@@ -334,8 +353,6 @@ export function Poster({ head }: { head: ReactNode }) {
 
 		pointerKind.current = event.pointerType;
 
-		if (event.pointerType !== "mouse" && selected !== index) return;
-
 		event.stopPropagation();
 		suppress.current = false;
 		swipeRef.current = null;
@@ -461,13 +478,15 @@ export function Poster({ head }: { head: ReactNode }) {
 	const point = (event: PointerEvent<HTMLDivElement>) => {
 		if (event.pointerType !== "mouse") return;
 
-		const world = event.currentTarget;
-		const rect = world.getBoundingClientRect();
-		const mx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-		const my = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+		if (!playMode) {
+			const world = event.currentTarget;
+			const rect = world.getBoundingClientRect();
+			const mx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+			const my = ((event.clientY - rect.top) / rect.height) * 2 - 1;
 
-		world.style.setProperty("--mx", mx.toFixed(3));
-		world.style.setProperty("--my", my.toFixed(3));
+			world.style.setProperty("--mx", mx.toFixed(3));
+			world.style.setProperty("--my", my.toFixed(3));
+		}
 
 		const at = toBoard(event.clientX, event.clientY);
 
@@ -532,6 +551,8 @@ export function Poster({ head }: { head: ReactNode }) {
 		);
 	};
 
+	const trace = showHint && pieceForms(ARCH_INDEX);
+
 	const titleOf = (i: number) =>
 		i === 0 ? "Bauspiel" : (scenes[i - 1]?.experiment.title ?? "");
 
@@ -549,23 +570,68 @@ export function Poster({ head }: { head: ReactNode }) {
 			/>
 		) : null;
 
-	const hint =
-		message ||
-		(full
-			? "Out of moves until the room empties."
-			: "Shared live with everyone here. Drag to move, tap twice to turn.");
+	const notice =
+		message || (full ? "Out of moves until the room empties." : "");
+	const instructions = (touch: boolean) =>
+		notice ||
+		`Drag a shape. ${touch ? "Tap" : "Click"} it twice to turn it.${connected ? " Shared live." : ""}`;
 
-	const touchHint =
-		message ||
-		(full
-			? "Out of moves until the room empties."
-			: "Shared live with everyone here. Tap a shape, then drag it. Tap again to turn it.");
+	const bounceLabel = muted ? "Resume dot bounce" : "Pause dot bounce";
+	const controls = !pristine ? (
+		<button
+			type="button"
+			disabled={full}
+			onClick={() => {
+				commit(resetCode);
+				setSelected(null);
+				setMessage("");
+			}}
+		>
+			Reset
+		</button>
+	) : !reduced && !full ? (
+		<span className="poster__controls">
+			<button
+				type="button"
+				disabled={!!showHint}
+				onClick={() => {
+					stop();
+					setSelected(null);
+					setMessage("");
+					setHint("replay");
+				}}
+			>
+				Replay hint
+			</button>
+			{idle && (
+				<button
+					className="poster__bounce"
+					type="button"
+					aria-label={bounceLabel}
+					title={bounceLabel}
+					onClick={() => setMuted((value) => !value)}
+				>
+					<svg
+						viewBox="0 0 14 14"
+						aria-hidden="true"
+						width="13"
+						height="13"
+						fill="currentColor"
+					>
+						<path d={muted ? "M3 1 12 7 3 13Z" : "M3 2h3v10H3zM8 2h3v10H8z"} />
+					</svg>
+				</button>
+			)}
+		</span>
+	) : null;
 
 	return (
 		<section
 			className="poster"
 			aria-label="Side projects and notes"
 			data-mode={playMode ? "play" : "show"}
+			data-hint={showHint || undefined}
+			data-bounce={bounce || undefined}
 			data-blend={playMode || scene?.blend || undefined}
 			data-caret={scene?.caret || undefined}
 			data-dragging={drag?.moved || undefined}
@@ -603,6 +669,28 @@ export function Poster({ head }: { head: ReactNode }) {
 					>
 						<Grid cols={COLS} rows={ROWS} className="poster__grid" />
 					</div>
+					{trace && (
+						<span
+							className="poster__shape poster__trace"
+							aria-hidden="true"
+							style={vars(trace.land, trace.port)}
+							onAnimationEnd={() => setHint(null)}
+						>
+							<svg
+								aria-hidden="true"
+								viewBox="0 0 3 3"
+								width="100%"
+								height="100%"
+							>
+								<path
+									fill="none"
+									stroke="currentColor"
+									vectorEffect="non-scaling-stroke"
+									d="M0 3V1.5a1.5 1.5 0 0 1 3 0V3H2V1.5a.5.5 0 0 0-1 0V3Z"
+								/>
+							</svg>
+						</span>
+					)}
 					{kit.map((piece, index) => {
 						const shape = shapes.find((item) => item === piece.id);
 						const staged = !playMode && scene && shape;
@@ -624,14 +712,11 @@ export function Poster({ head }: { head: ReactNode }) {
 								data-shape={piece.id}
 								data-away={(!playMode && !shape) || undefined}
 								data-dragging={dragging || undefined}
-								data-live={
-									shape === "dot" && playMode && connected ? true : undefined
-								}
 								aria-hidden="true"
 								style={vars(set.land, set.port, {
 									"--c": `var(--${set.land.c})`,
 									"--q": `var(--${set.land.q ?? "paper"})`,
-									"--d": shape ? depth[shape] : 0.4,
+									"--d": playMode ? 0 : shape ? depth[shape] : 0.4,
 									zIndex: dragging ? 30 : rank + 1,
 								})}
 							>
@@ -642,7 +727,7 @@ export function Poster({ head }: { head: ReactNode }) {
 										data-p={set.land.p}
 									/>
 								)}
-								{shape === "dot" && (
+								{shape === "dot" && connected && (
 									<span key={count} className="poster__count">
 										{count}
 									</span>
@@ -726,6 +811,7 @@ export function Poster({ head }: { head: ReactNode }) {
 									key={piece.id}
 									type="button"
 									className="poster__handle"
+									data-piece={piece.id}
 									data-selected={selected === index || undefined}
 									data-dragging={dragging || undefined}
 									aria-pressed={selected === index}
@@ -770,17 +856,21 @@ export function Poster({ head }: { head: ReactNode }) {
 							})}
 
 					<div className="poster__note" aria-live="polite">
-						<span>{hint}</span>
-						<button
-							type="button"
-							disabled={isInitial(layout) || full}
-							onClick={() => {
-								commit(resetCode);
-								setSelected(null);
-							}}
-						>
-							Reset
-						</button>
+						<span className="poster__instructions">
+							<svg
+								width="18"
+								height="18"
+								viewBox="0 0 20 20"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.55"
+								aria-hidden="true"
+							>
+								<path d="M10 1v18m-3-15 3-3 3 3m-6 12 3 3 3-3M1 10h18M4 7l-3 3 3 3m12-6 3 3-3 3" />
+							</svg>
+							{instructions(false)}
+						</span>
+						{controls}
 					</div>
 				</div>
 			</div>
@@ -794,7 +884,7 @@ export function Poster({ head }: { head: ReactNode }) {
 			>
 				<div className="poster__contents-head">
 					<span>Featured</span>
-					{!reduced && (
+					{!reduced && scenes.length > 0 && (
 						<button
 							type="button"
 							className="poster__pause"
@@ -810,18 +900,7 @@ export function Poster({ head }: { head: ReactNode }) {
 
 						const inner = (
 							<>
-								<span className="poster__row-n">
-									{item ? (
-										number(item.experiment.number)
-									) : (
-										<span
-											className="poster__live"
-											data-live={connected || undefined}
-										>
-											{count}
-										</span>
-									)}
-								</span>
+								<PosterMotif name={item?.motif ?? "bauspiel"} />
 								<span className="poster__row-title">{titleOf(i)}</span>
 								<span className="poster__row-arrow" aria-hidden="true">
 									{item && (
@@ -907,18 +986,13 @@ export function Poster({ head }: { head: ReactNode }) {
 										</span>
 									</Link>
 								) : (
-									<p className="poster__caption-title">
+									<div className="poster__caption-title">
 										<span>Bauspiel</span>
-										<span
-											className="poster__live"
-											data-live={connected || undefined}
-										>
-											{count}
-										</span>
-									</p>
+										{controls}
+									</div>
 								)}
 								<p className="poster__caption-line">
-									{item ? item.experiment.line : touchHint}
+									{item ? item.experiment.line : instructions(true)}
 								</p>
 							</div>
 						);
@@ -932,22 +1006,14 @@ export function Poster({ head }: { head: ReactNode }) {
 							className="poster__stop"
 							aria-current={shown === i || undefined}
 							aria-label={titleOf(i)}
+							title={titleOf(i)}
 							onClick={() => go(i)}
 						>
-							{i === 0 ? (
-								<span
-									className="poster__live"
-									data-live={connected || undefined}
-								>
-									{count}
-								</span>
-							) : (
-								number(scenes[i - 1]?.experiment.number ?? 0)
-							)}
+							<PosterMotif name={scenes[i - 1]?.motif ?? "bauspiel"} />
 							{progress(i)}
 						</button>
 					))}
-					{!reduced && (
+					{!reduced && scenes.length > 0 && (
 						<button
 							type="button"
 							className="poster__toggle"

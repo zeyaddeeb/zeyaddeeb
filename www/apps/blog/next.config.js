@@ -8,7 +8,11 @@ const nextConfig = {
 	async headers() {
 		return securityHeaders();
 	},
-	transpilePackages: ["@zeyaddeeb/ui", "@zeyaddeeb/db", "@zeyaddeeb/understudy"],
+	transpilePackages: [
+		"@zeyaddeeb/ui",
+		"@zeyaddeeb/db",
+		"@zeyaddeeb/understudy",
+	],
 	agentRules: false,
 	experimental: {
 		scrollRestoration: true,

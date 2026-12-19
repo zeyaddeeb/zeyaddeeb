@@ -1,5 +1,13 @@
 import { type Experiment, getExperiment } from "../catalog/catalog";
 
+const featured = [
+	"proofs",
+	"deepseek",
+	"wes-anderson",
+	"portfolio",
+	"compute-crunch",
+];
+
 export const shapes = [
 	"block",
 	"sun",
@@ -36,6 +44,7 @@ export interface Spot {
 	x: number;
 	y: number;
 	w: number;
+	lines?: number;
 	r?: number;
 	v?: number;
 	tone: "ink" | "paper";
@@ -48,8 +57,7 @@ export interface Labels {
 	line: Spot;
 }
 
-export interface Scene {
-	experiment: Experiment;
+interface PosterLayout {
 	blend?: boolean;
 	caret?: boolean;
 	land: Forms;
@@ -77,20 +85,18 @@ const portOff: Forms = {
 	dot: { x: 5, y: 14, w: 0.5, h: 0.5, c: "red", k: "round" },
 };
 
-function scene(
-	id: string,
+function layout(
 	land: Partial<Forms>,
 	port: Partial<Forms>,
 	labels: { land: Labels; port: Labels },
 	options: { blend?: boolean; caret?: boolean } = {},
-): Scene {
+): PosterLayout {
 	const tint = (off: Forms, on: Partial<Forms>) =>
 		Object.fromEntries(
 			shapes.map((shape) => [shape, on[shape] ?? off[shape]]),
 		) as Forms;
 
 	return {
-		experiment: getExperiment(id),
 		...options,
 		land: tint(landOff, land),
 		port: tint(portOff, port),
@@ -98,9 +104,8 @@ function scene(
 	};
 }
 
-export const scenes: Scene[] = [
-	scene(
-		"proofs",
+const layouts = {
+	sunset: layout(
 		{
 			block: { x: 5.6, y: -4, w: 14, h: 14, c: "ink" },
 			sun: {
@@ -141,16 +146,15 @@ export const scenes: Scene[] = [
 					tone: "ink",
 					align: "center",
 				},
-				line: { x: 5.95, y: 4.98, w: 4.6, tone: "paper" },
+				line: { x: 5.95, y: 4.98, w: 4.6, lines: 4, tone: "paper" },
 			},
 			port: {
-				title: { x: 1.1, y: 5, w: 3, v: 0.5, tone: "ink", align: "center" },
+				title: { x: 1.1, y: 4.86, w: 3, v: 0.5, tone: "ink", align: "center" },
 				line: { x: 0.3, y: 7.8, w: 4.6, tone: "paper" },
 			},
 		},
 	),
-	scene(
-		"deepseek",
+	target: layout(
 		{
 			block: { x: 5.6, y: -4, w: 14, h: 14, c: "yellow" },
 			sun: {
@@ -187,8 +191,8 @@ export const scenes: Scene[] = [
 		},
 		{
 			land: {
-				title: { x: 6, y: 0.6, w: 1.95, tone: "ink" },
-				line: { x: 6, y: 5.8, w: 1.85, v: 1, tone: "ink" },
+				title: { x: 5.92, y: 0.6, w: 1.95, tone: "ink" },
+				line: { x: 5.92, y: 5.8, w: 1.55, lines: 12, v: 1, tone: "ink" },
 			},
 			port: {
 				title: { x: 0.3, y: 3, w: 3.6, tone: "ink" },
@@ -196,8 +200,7 @@ export const scenes: Scene[] = [
 			},
 		},
 	),
-	scene(
-		"wes-anderson",
+	frames: layout(
 		{
 			block: { x: 5.6, y: -4, w: 14, h: 14, c: "red" },
 			slab: { x: 6.4, y: 0.9, w: 4.8, h: 4.8, c: "yellow" },
@@ -224,6 +227,7 @@ export const scenes: Scene[] = [
 					x: 7.35,
 					y: 2.55,
 					w: 2.9,
+					lines: 4,
 					v: 0.5,
 					tone: "paper",
 					align: "center",
@@ -250,8 +254,7 @@ export const scenes: Scene[] = [
 			},
 		},
 	),
-	scene(
-		"portfolio",
+	balance: layout(
 		{
 			line: { x: 4.3, y: 3.165, w: 9, h: 0.07, c: "ink", r: -24 },
 			slab: { x: 5.6, y: 0.45, w: 1.9, h: 1.9, c: "red", r: -24 },
@@ -279,7 +282,7 @@ export const scenes: Scene[] = [
 					tone: "ink",
 					align: "center",
 				},
-				line: { x: 9.2, y: 0.45, w: 2, tone: "ink" },
+				line: { x: 9.2, y: 0.45, w: 2.2, lines: 6, tone: "ink" },
 			},
 			port: {
 				title: {
@@ -296,8 +299,7 @@ export const scenes: Scene[] = [
 		},
 		{ blend: true },
 	),
-	scene(
-		"compute-crunch",
+	overlap: layout(
 		{
 			sun: { x: 6, y: 0.4, w: 4, h: 4, c: "red", k: "round" },
 			moon: { x: 8.4, y: 0.8, w: 4, h: 4, c: "blue", k: "round", p: "lines" },
@@ -320,7 +322,7 @@ export const scenes: Scene[] = [
 					tone: "paper",
 					stop: "yellow",
 				},
-				line: { x: 5.9, y: 5.6, w: 5.3, v: 1, tone: "ink" },
+				line: { x: 5.9, y: 5.6, w: 5.3, lines: 3, v: 1, tone: "ink" },
 			},
 			port: {
 				title: {
@@ -336,4 +338,22 @@ export const scenes: Scene[] = [
 		},
 		{ blend: true, caret: true },
 	),
-];
+};
+
+export type PosterStyle = keyof typeof layouts;
+
+export interface Scene extends PosterLayout {
+	experiment: Experiment;
+	motif: PosterStyle;
+}
+
+const prints = Object.keys(layouts) as PosterStyle[];
+
+export function featuredPosters(ids: readonly string[]): Scene[] {
+	return ids.map((id, index) => {
+		const motif = prints[index % prints.length];
+		return { experiment: getExperiment(id), motif, ...layouts[motif] };
+	});
+}
+
+export const scenes = featuredPosters(featured);
