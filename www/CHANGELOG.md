@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.22.0] - 2026-12-21
+
+### Dependency Updates
+
+- **deps**: Update threejs
+
 ## [www-v0.21.3] - 2026-12-19
 
 ### Bug Fixes
