@@ -42,7 +42,7 @@
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -50,7 +50,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "@zeyaddeeb/config": "workspace:*",
     "postcss": "catalog:",
     "tailwindcss": "catalog:",
