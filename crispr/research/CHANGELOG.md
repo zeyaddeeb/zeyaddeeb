@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.12.2] - 2026-12-21
+
+### Bug Fixes
+
+- Threejs update
+
 ## [crispr-research-v0.12.1] - 2026-12-18
 
 ### Bug Fixes
