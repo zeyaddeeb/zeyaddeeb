@@ -29,13 +29,13 @@ jobs:
       services: ${{ steps.set-services.outputs.services }}
       has-changes: ${{ steps.set-services.outputs.has-changes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
 
       - name: Download affected services artifact (workflow_run)
         if: github.event_name == 'workflow_run'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: affected-services
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -73,7 +73,7 @@ jobs:
         service: ${{ fromJson(needs.detect-services.outputs.services) }}
       fail-fast: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
@@ -81,12 +81,12 @@ jobs:
       - name: Install Moon
         uses: moonrepo/setup-toolchain@v0
         with:
-          moon-version: "2.2.4"
+          moon-version: "2.6.10"
           auto-install: false
           cache: true
 
       - name: Restore Moon Cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         continue-on-error: true
         with:
           path: .moon/cache
@@ -98,12 +98,12 @@ jobs:
         run: curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-zeyaddeeb-OIDC-Role
           aws-region: ${{ secrets.AWS_REGION }}
@@ -121,7 +121,7 @@ jobs:
             aws ecr create-repository --repository-name "$repository" >/dev/null
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Docker build and push
         env:
@@ -152,7 +152,7 @@ jobs:
           moon run bell:docker-push-gcp
 
       - name: Save Moon Cache
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .moon/cache
           key: moon-${{ matrix.service }}-${{ hashFiles('.moon/**/*', '${{ matrix.service }}/**/*') }}
@@ -169,13 +169,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: shared
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref }}
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-zeyaddeeb-OIDC-Role
           aws-region: ${{ secrets.AWS_REGION }}
@@ -184,14 +184,14 @@ jobs:
       - name: Install Moon
         uses: moonrepo/setup-toolchain@v0
         with:
-          moon-version: "2.2.4"
+          moon-version: "2.6.10"
           auto-install: false
           cache: true
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: 1.14.8
+          terraform_version: 1.17.3
 
       - name: Terraform Deploy
         working-directory: deployments
