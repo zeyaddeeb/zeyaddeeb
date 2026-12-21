@@ -6,7 +6,6 @@ import {
 	Color,
 	CylinderGeometry,
 	DirectionalLight,
-	DoubleSide,
 	Group,
 	type Material,
 	Matrix4,
@@ -32,7 +31,7 @@ import {
 	type GLTF,
 	GLTFLoader,
 } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { createOcclusion } from "@/lib/three/occlusion";
 import { warmUp } from "@/lib/three/warm-up";
 import type { PartId } from "./model";
 import { buildProcedural, type Piece, SCIENCE } from "./stage-geometry";
@@ -121,7 +120,6 @@ const AO = {
 	scale: 1.4,
 	samples: 16,
 	distanceFallOff: 1,
-	screenSpaceRadius: false,
 };
 const AO_DENOISE = {
 	lumaPhi: 10,
@@ -1032,14 +1030,12 @@ export async function createStage(
 		(typeof window !== "undefined" &&
 			window.matchMedia?.("(pointer: fine)").matches === true);
 
-	const gtao = occlusion ? new GTAOPass(scene, camera, 1, 1) : null;
+	const gtao = occlusion
+		? createOcclusion(scene, camera, { trace: AO, denoise: AO_DENOISE })
+		: null;
 
 	if (gtao) {
-		gtao.output = GTAOPass.OUTPUT.Off;
-		gtao.normalMaterial.side = DoubleSide;
-		gtao.updateGtaoMaterial(AO);
-		gtao.updatePdMaterial(AO_DENOISE);
-		shade.ao.value = gtao.gtaoMap;
+		shade.ao.value = gtao.map;
 		shade.aoOn.value = 1;
 	}
 
@@ -1444,7 +1440,7 @@ export async function createStage(
 		glow.intensity = heat * 2;
 
 		if (gtao) {
-			gtao.render(renderer, gtao.pdRenderTarget, gtao.pdRenderTarget, 0, false);
+			gtao.render(renderer);
 			renderer.setRenderTarget(null);
 		}
 
@@ -1542,24 +1538,28 @@ export async function createStage(
 
 	const plane = new PlaneGeometry(2, 2);
 	const screen = new PlaneGeometry(2, 2).deleteAttribute("normal");
-	const target = gtao?.gtaoRenderTarget;
 
 	await warmUp({
 		renderer,
 		scene,
 		camera,
-		passes:
-			gtao && target
-				? [
-						{
-							scene: new Mesh(screen, gtao.normalMaterial),
-							lit: scene,
-							target,
-						},
-						{ scene: new Mesh(screen, gtao.gtaoMaterial), target },
-						{ scene: new Mesh(screen, gtao.pdMaterial), target },
-					]
-				: [],
+		passes: gtao
+			? [
+					{
+						scene: new Mesh(screen, gtao.materials.normal),
+						lit: scene,
+						target: gtao.target,
+					},
+					{
+						scene: new Mesh(screen, gtao.materials.trace),
+						target: gtao.target,
+					},
+					{
+						scene: new Mesh(screen, gtao.materials.denoise),
+						target: gtao.target,
+					},
+				]
+			: [],
 		render: () => draw(REST),
 		signal,
 	}).catch(() => {});
