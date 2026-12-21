@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.12.0] - 2026-12-21
+
+### Dependency Updates
+
+- **deps**: Update tokio
+
 ## [proofs-v0.11.3] - 2026-12-18
 
 ### Bug Fixes

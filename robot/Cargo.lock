@@ -6802,7 +6802,7 @@ dependencies = [
 
 [[package]]
 name = "robot"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "avian3d",

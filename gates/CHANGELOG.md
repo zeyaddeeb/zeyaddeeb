@@ -1,5 +1,11 @@
 # Changelog
 
+## [gates-v0.7.0] - 2026-12-21
+
+### Dependency Updates
+
+- **deps**: Update tokio
+
 ## [gates-v0.6.1] - 2026-12-15
 
 ### Bug Fixes

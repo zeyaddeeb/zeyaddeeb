@@ -1,5 +1,11 @@
 # Changelog
 
+## [robot-v0.9.0] - 2026-12-21
+
+### Dependency Updates
+
+- **deps**: Update tokio
+
 ## [robot-v0.8.1] - 2026-12-15
 
 ### Bug Fixes

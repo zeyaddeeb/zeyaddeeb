@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.9.0] - 2026-12-21
+
+### Dependency Updates
+
+- **deps**: Update tokio
+
 ## [crdt-v0.8.3] - 2026-12-18
 
 ### Bug Fixes

@@ -1,5 +1,11 @@
 # Changelog
 
+## [voice-v0.12.0] - 2026-12-21
+
+### Dependency Updates
+
+- **deps**: Update tokio
+
 ## [voice-v0.11.0] - 2026-12-17
 
 ### Features
