@@ -75,6 +75,7 @@ class GenerationJob:
     emit: Callable[[Event], None]
     cancelled: threading.Event = field(default_factory=threading.Event)
     tools: list[dict[str, Any]] | None = None
+    opening: str = ""
 
 
 @dataclass(frozen=True)
@@ -440,6 +441,8 @@ class Worker:
         last: Chunk | None = None
         stopped = False
         try:
+            if job.opening:
+                send("", job.opening)
             with closing(self.engine.stream(job)) as stream:
                 for chunk in stream:
                     if job.cancelled.is_set():

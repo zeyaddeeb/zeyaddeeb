@@ -34,6 +34,7 @@ from understudy.worker import (
 class Rendered(Protocol):
     prompt: list[int]
     thinking: bool
+    opening: str
 
 
 class Renderer(Protocol):
@@ -45,6 +46,7 @@ class Renderer(Protocol):
         thinking: bool,
         effort: str | None,
         tools: list[dict[str, Any]] | None = None,
+        required: bool = False,
     ) -> Rendered: ...
 
 
@@ -201,6 +203,7 @@ class Api:
                 body.thinking(self.settings.thinking),
                 body.reasoning_effort,
                 tools,
+                body.tool_choice == "required",
             )
         except (TemplateError, ValueError, TypeError) as problem:
             raise Refusal(
@@ -208,6 +211,14 @@ class Api:
                     400, f"chat template: {problem}", "invalid_request_error"
                 )
             ) from problem
+        if body.tool_choice == "required" and rendered.thinking:
+            raise Refusal(
+                error(
+                    400,
+                    "tool_choice required needs thinking turned off",
+                    "invalid_request_error",
+                )
+            )
         explicit = (
             body.max_completion_tokens is not None
             or body.max_tokens is not None
@@ -245,6 +256,7 @@ class Api:
             emit=emit,
             cancelled=cancelled,
             tools=tools,
+            opening=rendered.opening,
         )
         try:
             self.worker.submit(job)

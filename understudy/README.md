@@ -25,14 +25,16 @@ uv run python -m understudy.cli serve --model <mlx or hf model dir> --model-id t
   `chat_template_kwargs.enable_thinking: false` turns thinking off.
   `reasoning_effort` maps onto the efforts the chat template knows
   (Qwen4: `low`, `high`, `xhigh`, off).
-- Tools: `tools` with `tool_choice` `auto` (the default) or `none`.
+- Tools: `tools` with `tool_choice` `auto` (the default), `none` or
+  `required`. `required` starts the reply inside a tool call, so it needs
+  thinking turned off and answers 400 with it on.
   Calls come back as OpenAI `tool_calls`, streamed one complete call
   per chunk, with `finish_reason: "tool_calls"`; arguments are converted
   to the types the tool's JSON schema declares. A call the model writes
   but that does not parse is returned as plain text. Assistant
   `tool_calls`, `tool` results and `reasoning_content` in the history go
   back through the chat template. A model whose template has no tool
-  format answers 400, and so do `tool_choice: "required"`, a named tool,
+  format answers 400, and so do a named tool,
   logprobs and `n > 1`.
 - `GET /v1/models`, `GET /health`.
 - Binds to `127.0.0.1` by default. Any other host needs

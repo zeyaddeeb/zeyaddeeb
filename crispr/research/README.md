@@ -39,7 +39,7 @@ the service. No data download or cluster change happens automatically.
 server must apply exactly `<bos><|turn>user\n{prompt}<turn|>\n<|turn>model\n`.
 Answers are streamed, and one that reports another model is refused. No GPU is
 required on this service: you can serve a quantized GGUF via CPU `llama.cpp`
-behind `llm-router` while keeping `Qwen/Qwen3.5-4B` as the proposer. Optional
+behind `llm-router` while `qwen4` stays the proposer. Optional
 settings are `RESEARCH_CELLGEMMA_MAX_TOKENS` (default `512`),
 `RESEARCH_CELLGEMMA_TIMEOUT` (default `180`, total seconds for one answer; the
 deployment uses `600`), `RESEARCH_CELLGEMMA_TEMPERATURE` (default `0.0`), and

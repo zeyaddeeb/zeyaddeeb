@@ -78,7 +78,7 @@ class Config:
                 "RESEARCH_AGENT_LLM_URL",
                 "http://llm.llm-router.svc.cluster.local/v1",
             ),
-            model=var("RESEARCH_AGENT_MODEL", "Qwen/Qwen3.5-4B"),
+            model=var("RESEARCH_AGENT_MODEL", "qwen4"),
             api_key=var("RESEARCH_AGENT_API_KEY", "none"),
             database=var("RESEARCH_AGENT_DB", str(LEDGER)),
             actions=number("RESEARCH_AGENT_ACTIONS", 6),

@@ -98,7 +98,7 @@ pub fn archive() -> Option<String> {
 }
 
 pub fn model() -> String {
-    var("PROOFS_AGENT_MODEL", "Qwen/Qwen3.5-4B")
+    var("PROOFS_AGENT_MODEL", "qwen4")
 }
 
 pub fn trial_pairs() -> usize {

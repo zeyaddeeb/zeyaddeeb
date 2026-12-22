@@ -67,6 +67,7 @@ PREFILL_STEP = 2048
 SERVING = "serving"
 TRIAL = "candidate_valid"
 
+CALL_NAME = "tool_name_goes_here"
 EFFORTS = {
     "minimal": "low",
     "low": "low",
@@ -133,6 +134,7 @@ def eval_batches(
 class Rendered:
     prompt: list[int]
     thinking: bool
+    opening: str = ""
 
 
 def checkpoint_when_training(cls: type[nn.Module]) -> None:
@@ -281,20 +283,52 @@ class MlxEngine:
         thinking: bool,
         effort: str | None,
         tools: list[dict[str, Any]] | None = None,
+        required: bool = False,
     ) -> Rendered:
         kwargs: dict[str, Any] = {"enable_thinking": thinking}
         if thinking and self.efforts and effort in EFFORTS:
             kwargs["reasoning_effort"] = EFFORTS[effort]
         if tools:
             kwargs["tools"] = tools
+        history = [m.template() for m in messages]
         text = self.tokenizer.apply_chat_template(
-            [m.template() for m in messages],
+            history,
             add_generation_prompt=True,
             tokenize=False,
             **kwargs,
         )
-        prompt = list(self.tokenizer.encode(text, add_special_tokens=False))
-        return Rendered(prompt, text.rstrip().endswith(self.think_start))
+        thinks = text.rstrip().endswith(self.think_start)
+        opening = ""
+        if required and tools and not thinks:
+            opening = self._opening(history, tools, kwargs)
+        prompt = list(
+            self.tokenizer.encode(text + opening, add_special_tokens=False)
+        )
+        return Rendered(prompt, thinks, opening)
+
+    def _opening(
+        self,
+        history: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        kwargs: dict[str, Any],
+    ) -> str:
+        call = {
+            "type": "function",
+            "function": {"name": CALL_NAME, "arguments": {}},
+        }
+        text = self.tokenizer.apply_chat_template(
+            [
+                *history,
+                {"role": "assistant", "content": "", "tool_calls": [call]},
+            ],
+            add_generation_prompt=False,
+            tokenize=False,
+            **kwargs,
+        )
+        end = text.rindex(CALL_NAME)
+        start = text.rindex(self.tokenizer.tool_call_start, 0, end)
+        name = tools[0]["function"]["name"] if len(tools) == 1 else ""
+        return text[start:end] + name
 
     def parse_tool(
         self, text: str, tools: list[dict[str, Any]] | None

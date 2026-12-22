@@ -138,13 +138,15 @@ class ChatRequest(BaseModel):
     ) = None
     chat_template_kwargs: dict[str, Any] | None = None
     tools: list[Tool] | None = None
-    tool_choice: Literal["auto", "none"] | None = None
+    tool_choice: Literal["auto", "none", "required"] | None = None
     logprobs: bool | None = None
 
     @model_validator(mode="after")
     def supported(self) -> ChatRequest:
         if self.logprobs:
             raise ValueError("logprobs are not supported")
+        if self.tool_choice == "required" and not self.tools:
+            raise ValueError("tool_choice required needs tools")
         return self
 
     def tool_specs(self) -> list[dict[str, Any]] | None:

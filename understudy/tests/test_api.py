@@ -21,6 +21,7 @@ from understudy.worker import Worker
 class Rendered:
     prompt: list[int]
     thinking: bool
+    opening: str = ""
 
 
 class FakeRenderer:
@@ -36,12 +37,16 @@ class FakeRenderer:
         thinking: bool,
         effort: str | None,
         tools: list[dict[str, Any]] | None = None,
+        required: bool = False,
     ) -> Rendered:
         self.calls.append((thinking, effort))
         self.tools.append(tools)
         self.messages.append([m.template() for m in messages])
         text = "".join(m.text() for m in messages)
-        return Rendered([ord(c) for c in text], thinking)
+        opening = "<tool_call>\n<function=" if required else ""
+        return Rendered(
+            [ord(c) for c in text], thinking, "" if thinking else opening
+        )
 
 
 class NoTools(FakeRenderer):
@@ -158,6 +163,7 @@ def test_stream_is_openai_shaped(setup) -> None:
     [
         (ask(tools=[{"type": "function"}]), 400),
         (ask(tools=[READ], tool_choice="required"), 400),
+        (ask(tool_choice="required", reasoning_effort="none"), 400),
         (
             ask(
                 messages=[
@@ -265,6 +271,26 @@ def test_tool_call_streams_as_a_delta(tmp_path: Path) -> None:
     assert calls[0][0]["index"] == 0
     assert calls[0][0]["function"]["name"] == "read"
     assert chunks[-1]["choices"][0]["finish_reason"] == "tool_calls"
+
+
+def test_required_tool_choice_opens_the_call(tmp_path: Path) -> None:
+    rest = CALL.removeprefix("<tool_call>\n<function=")
+    with serving(tmp_path, [rest]) as (client, _):
+        body = client.post(
+            "/v1/chat/completions",
+            json=ask(
+                tools=[READ], tool_choice="required", reasoning_effort="none"
+            ),
+        ).json()
+    choice = body["choices"][0]
+    assert choice["finish_reason"] == "tool_calls"
+    [call] = choice["message"]["tool_calls"]
+    assert call["function"]["name"] == "read"
+    assert json.loads(call["function"]["arguments"]) == {
+        "path": "a.py",
+        "lines": 3,
+    }
+    assert not choice["message"]["content"]
 
 
 def test_tool_choice_none_keeps_tools_out(tmp_path: Path) -> None:
