@@ -4,6 +4,7 @@ import { LifeArrow } from "@zeyaddeeb/ui";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+	type CSSProperties,
 	type MouseEvent,
 	type ReactNode,
 	useEffect,
@@ -23,10 +24,10 @@ import { ExperimentsIndex } from "./experiments-index";
 
 function SearchIcon() {
 	return (
-		<svg viewBox="0 0 20 20" aria-hidden="true" className="finder__icon">
-			<circle cx="8.5" cy="8.5" r="6" />
-			<path d="M13 13l5 5" />
-		</svg>
+		<span className="finder__lens" aria-hidden="true">
+			<span className="piece" data-form="ring" />
+			<span className="piece" data-form="bar" />
+		</span>
 	);
 }
 
@@ -290,7 +291,14 @@ export function ExperimentsListing() {
 						)}
 					</form>
 				</search>
-				<fieldset className="finder__topics">
+				<fieldset
+					className="finder__topics"
+					style={
+						{
+							"--at": plates.findIndex((plate) => plate.value === topic),
+						} as CSSProperties
+					}
+				>
 					<legend className="sr-only">Filter by topic</legend>
 					{plates.map((plate) => (
 						<button
@@ -305,6 +313,22 @@ export function ExperimentsListing() {
 							<span className="finder__count">{plate.count}</span>
 						</button>
 					))}
+					<span className="finder__slider" aria-hidden="true">
+						<span className="finder__ink" />
+						<span className="finder__window">
+							<span className="finder__strip">
+								{plates.map((plate) => (
+									<span
+										key={plate.value || "all"}
+										className="finder__plate finder__plate--under"
+									>
+										<span>{plate.label}</span>
+										<span className="finder__count">{plate.count}</span>
+									</span>
+								))}
+							</span>
+						</span>
+					</span>
 				</fieldset>
 				<div className="finder__status" ref={top}>
 					<p aria-live="polite">

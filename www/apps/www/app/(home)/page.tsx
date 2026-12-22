@@ -2,6 +2,7 @@ import { BLOG_URL, LifeArrow, SourceLink } from "@zeyaddeeb/ui";
 import Link from "next/link";
 import { MobileDetails } from "@/components/mobile-details";
 import { Poster } from "@/features/home/poster";
+import { Stopped } from "@/features/kit/period";
 import "@/features/home/home.css";
 
 const intro =
@@ -40,8 +41,9 @@ export default function HomePage() {
 							Zeyad Deeb · Software engineer / Brooklyn, NY
 						</p>
 						<h1>
-							Side projects
-							<br />& notes<span className="home__period">.</span>
+							<span>Side projects</span>
+							<br />
+							<Stopped>& notes</Stopped>
 						</h1>
 						<MobileDetails label="About this site">
 							<p className="home__intro">{intro}</p>
@@ -66,7 +68,9 @@ export default function HomePage() {
 								className={`home__glyph home__glyph--${door.shape}`}
 								aria-hidden="true"
 							/>
-							<span className="home__door-title">{door.title}</span>
+							<span className="home__door-title">
+								<span data-kit={`title:${door.href}`}>{door.title}</span>
+							</span>
 							<span className="home__door-line">{door.line}</span>
 							<span className="home__door-arrow" aria-hidden="true">
 								<LifeArrow

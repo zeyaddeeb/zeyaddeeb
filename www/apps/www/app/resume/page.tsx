@@ -3,6 +3,7 @@ import { JsonLd } from "@zeyaddeeb/ui/json-ld";
 import { pageMetadata, profilePageSchema } from "@zeyaddeeb/ui/seo";
 import { PROFILE_URLS, SITE_EMAIL, TALKS } from "@zeyaddeeb/ui/site";
 import { Fragment } from "react";
+import { Stopped } from "@/features/kit/period";
 import { education, experience, skills } from "@/features/resume/content";
 import "@/features/resume/resume.css";
 
@@ -49,7 +50,7 @@ export default function ResumePage() {
 					<p className="resume__kicker">Résumé · Zeyad Deeb / New York, NY</p>
 					<h1>
 						Engineering &<br />
-						machine learning<span>.</span>
+						<Stopped>machine learning</Stopped>
 					</h1>
 				</div>
 				<div className="resume__profile">

@@ -1,6 +1,7 @@
 import { Footer, LifeArrow } from "@zeyaddeeb/ui";
 import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
+import { UhOh } from "@/features/kit/uh-oh";
 
 export default function NotFound() {
 	return (
@@ -9,13 +10,13 @@ export default function NotFound() {
 			<main>
 				<section className="notice" aria-labelledby="nf-title">
 					<div className="container notice__grid">
-						<p className="notice__eyebrow">Nothing at this address</p>
-						<h1 id="nf-title" className="notice__title">
-							404
+						<h1 id="nf-title" className="notice__eyebrow">
+							404 / Nothing at this address
 						</h1>
-						<span className="notice__form" aria-hidden="true" />
+						<UhOh />
 						<p className="notice__line">
-							The page isn’t here. The rest of the corner is.{" "}
+							The page isn’t here, and neither is that arch. The rest of the
+							corner is.{" "}
 							<Link href="/" className="notice__link">
 								Back to the start{" "}
 								<span aria-hidden="true">

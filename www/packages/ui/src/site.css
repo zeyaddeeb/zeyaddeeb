@@ -9,6 +9,31 @@
 	--amber: var(--red);
 	--background: var(--paper);
 	--foreground: var(--ink);
+	--slide: cubic-bezier(0.7, 0, 0.2, 1);
+	--slide-1: 320ms;
+	--slide-2: 560ms;
+}
+
+.site-menu-bar {
+	transform-origin: center;
+	translate: 0 -3px;
+	transition:
+		translate var(--dur-2) var(--slide),
+		rotate var(--dur-2) var(--slide);
+}
+
+.site-menu-bar + .site-menu-bar {
+	translate: 0 3px;
+}
+
+[aria-expanded="true"] .site-menu-bar {
+	translate: 0 0;
+	rotate: 45deg;
+}
+
+[aria-expanded="true"] .site-menu-bar + .site-menu-bar {
+	translate: 0 0;
+	rotate: -45deg;
 }
 
 .personal-site .charcoal {
@@ -85,7 +110,14 @@
 	}
 
 	.site-header nav ul {
-		display: none;
+		display: block;
+		visibility: hidden;
+		opacity: 0;
+		translate: 0 -8px;
+		transition:
+			opacity var(--dur-2) var(--ease-out),
+			translate var(--dur-2) var(--ease-out),
+			visibility 0s var(--dur-2);
 		position: absolute;
 		top: 100%;
 		left: 0;
@@ -99,7 +131,10 @@
 	}
 
 	.site-header nav ul[data-open="true"] {
-		display: block;
+		visibility: visible;
+		opacity: 1;
+		translate: 0 0;
+		transition-delay: 0s;
 	}
 
 	.site-header nav li + li {
@@ -126,16 +161,6 @@
 }
 
 @keyframes page-in {
-	from {
-		opacity: 0;
-	}
-
-	to {
-		opacity: 1;
-	}
-}
-
-@keyframes dot-in {
 	from {
 		opacity: 0;
 	}

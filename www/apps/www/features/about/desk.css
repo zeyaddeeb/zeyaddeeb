@@ -55,12 +55,6 @@
 	letter-spacing: -0.045em;
 }
 
-.desk__period {
-	display: inline-block;
-	color: var(--red);
-	animation: dot-in var(--dur-2) var(--ease-out) var(--dur-3) backwards;
-}
-
 .desk__intro {
 	grid-area: lede;
 	display: flex;
@@ -258,7 +252,7 @@
 	height: 14px;
 	border-radius: 50%;
 	background: var(--red);
-	transform: translateX(-50%);
+	translate: -50% 0;
 }
 
 /* ---- Facts, hung from the desk edge ---- */

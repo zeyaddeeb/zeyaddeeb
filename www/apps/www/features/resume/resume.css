@@ -22,12 +22,6 @@
 	letter-spacing: -0.05em;
 }
 
-.resume__head :where(h1) span {
-	display: inline-block;
-	color: var(--red);
-	animation: dot-in var(--dur-2) var(--ease-out) var(--dur-3) backwards;
-}
-
 .resume__profile {
 	font-size: 17px;
 	line-height: 1.6;

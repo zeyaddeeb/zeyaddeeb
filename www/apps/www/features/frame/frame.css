@@ -21,14 +21,9 @@
 
 .frame__number {
 	grid-row: 1 / 4;
-	display: grid;
-	place-items: center;
 	width: 92px;
 	height: 92px;
-	background: var(--frame-color);
-	color: var(--ink);
-	font: 500 44px / 1 var(--font-display);
-	border-radius: 50% 50% 0 0;
+	font-size: 44px;
 	animation: arch-rise var(--dur-3) var(--ease-out) backwards;
 }
 
@@ -155,40 +150,6 @@
 	line-height: 1.65;
 }
 
-.frame__nav {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	border: 2px solid var(--ink);
-	margin-top: 24px;
-}
-
-.frame__nav-link {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 24px;
-	color: inherit;
-	text-decoration: none;
-}
-
-.frame__nav-link + .frame__nav-link {
-	border-left: 2px solid var(--ink);
-}
-
-.frame__nav-link:hover {
-	background: var(--yellow);
-}
-
-.frame__nav-link--next {
-	align-items: flex-end;
-	text-align: right;
-}
-
-.frame__nav-title {
-	font: 500 clamp(20px, 2.4vw, 32px) / 1.2 var(--font-display);
-	letter-spacing: -0.03em;
-}
-
 @media (max-width: 900px) {
 	.frame__head {
 		grid-template-columns: 64px minmax(0, 1fr);
@@ -267,10 +228,6 @@
 		grid-template-columns: 1fr;
 		gap: 16px;
 	}
-
-	.frame__nav-link {
-		padding: 16px;
-	}
 }
 
 .frame__stage {
@@ -285,10 +242,6 @@
 
 .frame__bar {
 	padding-inline: max(20px, calc((100vw - 1256px) / 2));
-}
-
-.frame__nav {
-	padding-inline: 0;
 }
 
 .atlas-viewport {

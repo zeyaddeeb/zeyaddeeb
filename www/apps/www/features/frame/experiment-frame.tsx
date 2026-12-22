@@ -15,6 +15,8 @@ import {
 	seriesOf,
 } from "@/features/catalog/catalog";
 import { experimentListingHref } from "@/features/catalog/experiment-listing";
+import { NumberPlate } from "@/features/kit/number-plate";
+import { NextNav } from "./next-nav";
 
 interface ExperimentFrameProps {
 	id: string;
@@ -52,9 +54,11 @@ export function ExperimentFrame({
 			) : null}
 			<div className="frame__view">
 				<header className="frame__head container">
-					<span className="frame__number" aria-hidden="true">
-						{number(experiment.number)}
-					</span>
+					<NumberPlate
+						n={experiment.number}
+						href={experiment.href}
+						className="frame__number"
+					/>
 					<p className="eyebrow frame__trail">
 						<Link href="/experiments" className="link-underline">
 							Experiments
@@ -76,7 +80,9 @@ export function ExperimentFrame({
 							/>
 						</Link>
 					) : null}
-					<h1 className="frame__title">{experiment.title}</h1>
+					<h1 className="frame__title" data-kit={`title:${experiment.href}`}>
+						{experiment.title}
+					</h1>
 					<MobileDetails label="About this experiment">
 						<p className="frame__intro">{intro ?? experiment.line}</p>
 						<p className="eyebrow frame__stack">
@@ -95,6 +101,7 @@ export function ExperimentFrame({
 
 				<section
 					className="charcoal text-paper frame__stage"
+					data-kit="slab"
 					aria-label={experiment.title}
 				>
 					{children}
@@ -117,31 +124,7 @@ export function ExperimentFrame({
 				</section>
 			) : null}
 
-			{nav ? (
-				<nav aria-label="Next experiment" className="frame__nav container">
-					<Link href={nav.prev.href} className="frame__nav-link">
-						<span className="eyebrow">
-							<span aria-hidden="true">
-								<LifeArrow direction="left" seed={nav.prev.number} />
-							</span>{" "}
-							{number(nav.prev.number)}
-						</span>
-						<span className="frame__nav-title">{nav.prev.title}</span>
-					</Link>
-					<Link
-						href={nav.next.href}
-						className="frame__nav-link frame__nav-link--next"
-					>
-						<span className="eyebrow">
-							{number(nav.next.number)}{" "}
-							<span aria-hidden="true">
-								<LifeArrow direction="right" seed={nav.next.number} />
-							</span>
-						</span>
-						<span className="frame__nav-title">{nav.next.title}</span>
-					</Link>
-				</nav>
-			) : null}
+			{nav ? <NextNav prev={nav.prev} next={nav.next} /> : null}
 		</main>
 	);
 }

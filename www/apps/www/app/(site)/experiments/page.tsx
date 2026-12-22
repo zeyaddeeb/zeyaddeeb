@@ -6,6 +6,7 @@ import {
 } from "@/features/catalog/experiment-listing";
 import { ConsoleHint } from "@/features/index/console-hint";
 import { ExperimentsListing } from "@/features/index/experiments-listing";
+import { Period } from "@/features/kit/period";
 import "@/features/index/experiments-index.css";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,10 @@ export default function ExperimentsPage() {
 		<main className="index">
 			<header className="index__head container">
 				<p className="index__eyebrow">{experiments.length} projects</p>
-				<h1>Experiments</h1>
+				<h1>
+					<span data-kit="title:/experiments">Experiments</span>
+					<Period />
+				</h1>
 				<p className="index__note">
 					Things I’ve built to try an idea or learn how something works. Open a
 					project to try it.

@@ -1,5 +1,6 @@
 "use client";
 
+import { Crossing } from "@/features/kit/crossing";
 import { PresenceProvider } from "@/features/live/presence";
 import { SiteProgress } from "./site-progress";
 
@@ -11,6 +12,7 @@ export function RootLayoutClient({ children }: RootLayoutClientProps) {
 	return (
 		<PresenceProvider>
 			<SiteProgress />
+			<Crossing />
 			<div className="min-h-screen">{children}</div>
 		</PresenceProvider>
 	);

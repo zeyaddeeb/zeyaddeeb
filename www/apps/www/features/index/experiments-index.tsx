@@ -3,15 +3,18 @@
 import { LifeArrow } from "@zeyaddeeb/ui";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SeriesPips } from "@/components/series-pips";
 import {
 	type Experiment,
-	number,
 	seriesOf,
 	topicLabel,
 } from "@/features/catalog/catalog";
+import { MOVE } from "@/features/kit/flight";
+import { NumberPlate } from "@/features/kit/number-plate";
+import { Snapshot } from "@/features/kit/snapshot";
 import { HOME_VARIANT } from "@/features/tiling/engine";
+import { after, glide, type Tops, topsOf } from "@/lib/glide";
 import { useShouldRun } from "@/lib/hooks/use-animation-activity";
 import { preloadWasm, useWasm } from "@/lib/hooks/use-wasm";
 import { whenIdle } from "@/lib/when-idle";
@@ -30,6 +33,8 @@ const RainView = dynamic(
 	{ ssr: false },
 );
 const LIVE = new Set(["life", "tiling", "rain"]);
+const GLIDE = { ...MOVE, duration: 360 };
+const SLAB = 100;
 
 function Band({
 	experiment,
@@ -118,9 +123,8 @@ function Row({
 				onFocus={() => onActivate(experiment.id)}
 				onBlur={() => onActivate(null)}
 			>
-				<span className="row__ground" aria-hidden="true" />
 				<span className="row__n">
-					{number(experiment.number)}
+					<NumberPlate n={experiment.number} href={experiment.href} />
 					{series ? (
 						<SeriesPips
 							part={series.part}
@@ -135,7 +139,7 @@ function Row({
 					) : null}
 				</span>
 				<div className="row__title">
-					<h2>{experiment.title}</h2>
+					<h2 data-kit={`title:${experiment.href}`}>{experiment.title}</h2>
 					<span className="row__stack">{experiment.stack.join(" / ")}</span>
 				</div>
 				<p className="row__description">{experiment.line}</p>
@@ -167,8 +171,61 @@ function Row({
 export function ExperimentsIndex({ items }: { items: Experiment[] }) {
 	const [active, setActive] = useState<string | null>(null);
 	const listRef = useRef<HTMLOListElement>(null);
+	const slabRef = useRef<HTMLSpanElement>(null);
 
 	useEffect(() => whenIdle(preloadWasm), []);
+
+	useLayoutEffect(() => {
+		const slab = slabRef.current;
+		const row = active
+			? listRef.current?.querySelector<HTMLElement>(`[data-id="${active}"]`)
+			: null;
+
+		if (!slab || !row) return;
+
+		const place = () => {
+			slab.style.translate = `-50% ${row.offsetTop - 1}px`;
+			slab.style.scale = `1 ${(row.offsetHeight + 1) / SLAB}`;
+		};
+
+		if (getComputedStyle(slab).opacity === "0") {
+			slab.style.transitionProperty = "opacity";
+			place();
+			slab.getBoundingClientRect();
+			slab.style.transitionProperty = "";
+		} else place();
+
+		const resize = new ResizeObserver(place);
+
+		resize.observe(row);
+
+		return () => resize.disconnect();
+	}, [active, items]);
+
+	const rows = () =>
+		listRef.current
+			? Array.from(listRef.current.children).filter(
+					(row): row is HTMLElement => row instanceof HTMLElement,
+				)
+			: [];
+
+	const take = () =>
+		listRef.current
+			? topsOf([...rows(), ...after(listRef.current)])
+			: (new Map() as Tops);
+
+	const settle = (before: Tops) => {
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+		glide(before, GLIDE);
+
+		for (const row of rows())
+			if (!before.has(row))
+				row.animate([{ opacity: 0, offset: 0 }], {
+					duration: 240,
+					easing: "ease-out",
+				});
+	};
 
 	useEffect(() => {
 		if (window.matchMedia("(hover: hover)").matches) return;
@@ -233,15 +290,25 @@ export function ExperimentsIndex({ items }: { items: Experiment[] }) {
 	}, [items]);
 
 	return (
-		<ol className="rows container" ref={listRef}>
-			{items.map((experiment) => (
-				<Row
-					key={experiment.id}
-					experiment={experiment}
-					active={active === experiment.id}
-					onActivate={setActive}
-				/>
-			))}
-		</ol>
+		<div className="rows container">
+			<Snapshot at={items} take={take} then={settle} />
+			<span
+				className="rows__slab"
+				data-kit="slab"
+				data-on={active ? true : undefined}
+				ref={slabRef}
+				aria-hidden="true"
+			/>
+			<ol className="rows__list" ref={listRef}>
+				{items.map((experiment) => (
+					<Row
+						key={experiment.id}
+						experiment={experiment}
+						active={active === experiment.id}
+						onActivate={setActive}
+					/>
+				))}
+			</ol>
+		</div>
 	);
 }

@@ -1,0 +1,71 @@
+.uh-oh {
+	--cell: calc(100cqw / 18);
+	container-type: inline-size;
+	position: relative;
+	width: 100%;
+	aspect-ratio: 18 / 5;
+	isolation: isolate;
+}
+
+.uh-oh__piece {
+	position: absolute;
+	top: calc(var(--row) * var(--cell));
+	left: calc(var(--col) * var(--cell));
+	width: calc(var(--w) * var(--cell));
+	height: calc(var(--h) * var(--cell));
+	mix-blend-mode: multiply;
+}
+
+.uh-oh__gap {
+	position: absolute;
+	top: calc(2 * var(--cell));
+	left: 0;
+	width: calc(3 * var(--cell));
+	height: calc(3 * var(--cell));
+	overflow: visible;
+	stroke-width: 1.5px;
+	stroke-dasharray: 5 5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.uh-oh__piece {
+		animation: oh-hi var(--slide-2) var(--slide) 720ms backwards;
+	}
+
+	.uh-oh__piece[data-bends] {
+		animation-name: oh-hi-bend;
+		animation-timing-function: linear;
+	}
+
+	.uh-oh__gap {
+		animation: page-in var(--dur-3) ease-out 1180ms backwards;
+	}
+}
+
+@keyframes oh-hi {
+	from {
+		transform: translate(
+			calc(var(--from) * var(--cell)),
+			calc(var(--rise) * var(--cell))
+		);
+	}
+}
+
+@keyframes oh-hi-bend {
+	from {
+		animation-timing-function: var(--slide);
+		transform: translate(
+			calc(var(--from) * var(--cell)),
+			calc(var(--rise) * var(--cell))
+		);
+	}
+
+	50% {
+		transform: translate(calc(var(--from) * var(--cell)), 0);
+		animation-timing-function: var(--slide);
+	}
+
+	to {
+		transform: translate(0, 0);
+	}
+}

@@ -13,12 +13,6 @@
 	letter-spacing: -0.05em;
 }
 
-.home__period {
-	display: inline-block;
-	color: var(--red);
-	animation: dot-in var(--dur-2) var(--ease-out) var(--dur-3) backwards;
-}
-
 .poster__head .mobile-details,
 .poster__head .mobile-details__content {
 	display: block;

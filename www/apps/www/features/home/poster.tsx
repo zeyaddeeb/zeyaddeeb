@@ -51,6 +51,7 @@ import { PosterMotif } from "./poster-motif";
 import { type Form, type Shape, type Spot, scenes, shapes } from "./scenes";
 import "./poster.css";
 
+const COMPOSE = 700;
 const DWELL = 4200;
 const LINGER = 20000;
 const DRAG_SLOP = 4;
@@ -58,6 +59,12 @@ const NOTICED = 700;
 const OP_LIMIT = 4000;
 const STOPS = scenes.length + 1;
 const ARCH_INDEX = kit.findIndex((piece) => piece.id === "slab");
+
+const BLEED = 12;
+
+const grounded = (stop: number) =>
+	(scenes[stop - 1]?.land.block.w ?? 0) >= BLEED &&
+	(scenes[stop - 1]?.land.block.x ?? COLS) < LAND.x + COLS * LAND.cell;
 
 const depth: Record<Shape, number> = {
 	block: 0.2,
@@ -186,6 +193,7 @@ export function Poster({ head }: { head: ReactNode }) {
 	const reduced = useReducedMotion();
 	const [active, setActive] = useState(0);
 	const [preview, setPreview] = useState<number | null>(null);
+	const [trail, setTrail] = useState([0]);
 	const [playing, setPlaying] = useState(false);
 	const [hint, setHint] = useState<"intro" | "replay" | null>("intro");
 	const [muted, setMuted] = useState(false);
@@ -214,6 +222,11 @@ export function Poster({ head }: { head: ReactNode }) {
 	const connected = status === "online" && peers !== null;
 	const count = connected ? String(peers).padStart(2, "0") : "";
 	const shown = preview ?? active;
+
+	if (trail.at(-1) !== shown) setTrail([...trail, shown]);
+
+	const composing = trail.length > 1;
+	const over = composing && trail.every(grounded);
 	const playMode = shown === 0;
 	const pristine = isInitial(layout);
 
@@ -242,6 +255,12 @@ export function Poster({ head }: { head: ReactNode }) {
 	});
 
 	useShortcut(() => setInvaded(true));
+
+	useEffect(() => {
+		const id = window.setTimeout(() => setTrail([shown]), COMPOSE);
+
+		return () => window.clearTimeout(id);
+	}, [shown]);
 
 	useEffect(() => () => window.clearTimeout(noticed.current), []);
 
@@ -630,6 +649,7 @@ export function Poster({ head }: { head: ReactNode }) {
 			className="poster"
 			aria-label="Side projects and notes"
 			data-mode={playMode ? "play" : "show"}
+			data-composing={composing || undefined}
 			data-hint={showHint || undefined}
 			data-bounce={bounce || undefined}
 			data-blend={playMode || scene?.blend || undefined}
@@ -703,15 +723,19 @@ export function Poster({ head }: { head: ReactNode }) {
 
 						const rank = playMode ? order.indexOf(index) : index;
 						const dragging = playMode && drag?.index === index && drag.moved;
+						const ground = staged && set.land.w >= BLEED;
 
 						return (
 							<span
 								key={piece.id}
 								className="poster__shape"
+								data-kit={ground ? "slab" : undefined}
 								data-k={set.land.k ?? "rect"}
+								data-tall={set.land.h > set.land.w || undefined}
 								data-shape={piece.id}
 								data-away={(!playMode && !shape) || undefined}
 								data-dragging={dragging || undefined}
+								data-over={(ground && over) || undefined}
 								aria-hidden="true"
 								style={vars(set.land, set.port, {
 									"--c": `var(--${set.land.c})`,
@@ -720,6 +744,17 @@ export function Poster({ head }: { head: ReactNode }) {
 									zIndex: dragging ? 30 : rank + 1,
 								})}
 							>
+								{ground &&
+									over &&
+									trail.slice(1).map((stop, step) => (
+										<span
+											key={`${step}-${stop}`}
+											className="poster__plane"
+											style={{
+												background: `var(--${scenes[stop - 1]?.land.block.c})`,
+											}}
+										/>
+									))}
 								{set.land.p && (
 									<span
 										key={set.land.p}
@@ -755,6 +790,9 @@ export function Poster({ head }: { head: ReactNode }) {
 									</span>
 									<Link
 										href={item.experiment.href}
+										data-kit={
+											land.title.r ? undefined : `title:${item.experiment.href}`
+										}
 										className="poster__label-title"
 										tabIndex={current ? undefined : -1}
 									>

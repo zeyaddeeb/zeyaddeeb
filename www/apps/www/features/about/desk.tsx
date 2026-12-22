@@ -4,6 +4,7 @@ import { LifeArrow, SourceLink } from "@zeyaddeeb/ui";
 import { PROFILE_URLS, SITE_NAME } from "@zeyaddeeb/ui/site";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Stopped } from "@/features/kit/period";
 import portrait from "./portrait.webp";
 import "./desk.css";
 
@@ -84,7 +85,7 @@ export function Desk() {
 			<div className="container desk__grid">
 				<p className="desk__eyebrow">About / Brooklyn, NY</p>
 				<h1 id="about-title" className="desk__title">
-					A bit about me<span className="desk__period">.</span>
+					<Stopped>A bit about me</Stopped>
 				</h1>
 				<div className="desk__intro">
 					<img

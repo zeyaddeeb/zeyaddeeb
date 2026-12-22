@@ -1,0 +1,113 @@
+.next-nav {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	margin-top: 24px;
+	padding-inline: 0;
+	border: 2px solid var(--ink);
+}
+
+.next-nav__title {
+	font: 500 clamp(20px, 2.4vw, 32px) / 1.2 var(--font-display);
+	letter-spacing: -0.03em;
+}
+
+.next-nav__arrow {
+	justify-self: end;
+	font-size: 24px;
+}
+
+.next-nav__link {
+	--ground: var(--red);
+	position: relative;
+	display: grid;
+	grid-template-columns: 56px minmax(0, 1fr) 28px;
+	align-items: center;
+	gap: 20px;
+	padding: 24px;
+	overflow: clip;
+	color: inherit;
+	text-decoration: none;
+}
+
+.next-nav__link[data-accent="1"] {
+	--ground: var(--yellow);
+}
+
+.next-nav__link[data-accent="2"] {
+	--ground: var(--blue);
+}
+
+.next-nav__link + .next-nav__link {
+	border-left: 2px solid var(--ink);
+}
+
+.next-nav__link::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--ground);
+	transform: translateY(101%);
+	transition: transform var(--slide-1) var(--slide);
+}
+
+.next-nav__link:hover::before,
+.next-nav__link:focus-visible::before {
+	transform: translateY(0);
+}
+
+.next-nav__link > * {
+	position: relative;
+}
+
+.next-nav__link .plate {
+	width: 56px;
+	height: 56px;
+	font-size: 26px;
+}
+
+.next-nav__link[data-side="right"] {
+	grid-template-columns: 28px minmax(0, 1fr) 56px;
+	text-align: right;
+}
+
+.next-nav__link[data-side="right"] .plate {
+	order: 3;
+}
+
+.next-nav__link[data-side="right"] .next-nav__title {
+	order: 2;
+}
+
+.next-nav__link[data-side="right"] .next-nav__arrow {
+	justify-self: start;
+}
+
+@media (max-width: 640px) {
+	.next-nav__link,
+	.next-nav__link[data-side="right"] {
+		grid-template-columns: 1fr auto;
+		align-content: start;
+		gap: 12px;
+		padding: 16px;
+	}
+
+	.next-nav__link .plate {
+		width: 36px;
+		height: 36px;
+		font-size: 18px;
+	}
+
+	.next-nav__link[data-side="left"] .next-nav__title,
+	.next-nav__link[data-side="right"] .next-nav__title {
+		grid-column: 1 / -1;
+		order: 4;
+	}
+
+	.next-nav__link[data-side="right"] .plate {
+		justify-self: end;
+	}
+
+	.next-nav__arrow {
+		align-self: center;
+	}
+}

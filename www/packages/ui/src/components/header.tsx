@@ -110,7 +110,8 @@ export function Header({
 						stroke="currentColor"
 						strokeWidth="1.5"
 					>
-						<path d={menuOpen ? "M4 4l10 10M14 4L4 14" : "M2 6h14M2 12h14"} />
+						<path className="site-menu-bar" d="M2 9h14" />
+						<path className="site-menu-bar" d="M2 9h14" />
 					</svg>
 				</button>
 				<ul

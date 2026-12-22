@@ -1,10 +1,11 @@
 "use client";
 
-import { LifeArrow } from "@zeyaddeeb/ui";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ReservedText } from "@/components/reserved-text";
-import { neighbors, number } from "@/features/catalog/catalog";
+import { getExperiment, neighbors, number } from "@/features/catalog/catalog";
+import { NextNav } from "@/features/frame/next-nav";
+import { NumberPlate } from "@/features/kit/number-plate";
 import { useReducedMotion } from "@/lib/hooks/use-animation-activity";
 import { chapterIndex, chapters, type ScreenId } from "./chapters";
 import { ClusterScreen } from "./screens/cluster";
@@ -17,6 +18,7 @@ import { RustScreen } from "./screens/rust";
 import { SourceScreen } from "./screens/source";
 import "./story.css";
 
+const experiment = getExperiment("story");
 const HINTS = chapters.map((chapter) => chapter.hint);
 
 const NOTES: [string, string][] = [
@@ -117,16 +119,20 @@ export function Story() {
 	return (
 		<main className="story">
 			<header className="story__head container">
-				<span className="story__number" aria-hidden="true">
-					08
-				</span>
+				<NumberPlate
+					n={experiment.number}
+					href={experiment.href}
+					className="story__number"
+				/>
 				<p className="eyebrow story__trail">
 					<Link href="/experiments" className="link-underline">
 						Experiments
 					</Link>{" "}
-					<span aria-hidden="true">/</span> 08
+					<span aria-hidden="true">/</span> {number(experiment.number)}
 				</p>
-				<h1 className="story__title">From Floppy to Cloud</h1>
+				<h1 className="story__title" data-kit={`title:${experiment.href}`}>
+					{experiment.title}
+				</h1>
 				<p className="story__intro">
 					How I learned to code, told on the interfaces I learned it on. One
 					screen, nine programs: the prompt takes commands, the page renders its
@@ -139,6 +145,7 @@ export function Story() {
 				<div className="story__screen-col">
 					<section
 						className="screen charcoal"
+						data-kit="slab"
 						aria-label={`${chapter.title}: ${chapter.program}`}
 					>
 						<p className="screen__bar">
@@ -200,31 +207,7 @@ export function Story() {
 				</dl>
 			</section>
 
-			{nav ? (
-				<nav aria-label="Next experiment" className="story__nav container">
-					<Link href={nav.prev.href} className="story__nav-link">
-						<span className="eyebrow">
-							<span aria-hidden="true">
-								<LifeArrow direction="left" />
-							</span>{" "}
-							{number(nav.prev.number)}
-						</span>
-						<span className="story__nav-title">{nav.prev.title}</span>
-					</Link>
-					<Link
-						href={nav.next.href}
-						className="story__nav-link story__nav-link--next"
-					>
-						<span className="eyebrow">
-							{number(nav.next.number)}{" "}
-							<span aria-hidden="true">
-								<LifeArrow direction="right" />
-							</span>
-						</span>
-						<span className="story__nav-title">{nav.next.title}</span>
-					</Link>
-				</nav>
-			) : null}
+			{nav ? <NextNav prev={nav.prev} next={nav.next} /> : null}
 		</main>
 	);
 }
