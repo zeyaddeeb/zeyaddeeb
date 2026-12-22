@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.23.0] - 2026-12-22
+
+### Features
+
+- Add some motion
+
 ## [www-v0.22.2] - 2026-12-22
 
 ### Bug Fixes
