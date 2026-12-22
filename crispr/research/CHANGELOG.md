@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.12.3] - 2026-12-22
+
+### Bug Fixes
+
+- Move to new qwen
+
 ## [crispr-research-v0.12.2] - 2026-12-21
 
 ### Bug Fixes

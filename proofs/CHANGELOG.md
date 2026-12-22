@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.12.1] - 2026-12-22
+
+### Bug Fixes
+
+- Move to new qwen
+
 ## [proofs-v0.12.0] - 2026-12-21
 
 ### Dependency Updates
