@@ -47,7 +47,7 @@ export function Notes() {
 					(google/cellgemma-e4b, Apache 2.0) over streamed chat using top-1000
 					baseline gene expression cell sentences built from DepMap 24Q4
 					colorectal lines, so it can run CPU-quantized behind llama.cpp without
-					a GPU while Qwen3.5-4B remains the proposer. Before Shift may score,
+					a GPU while Qwen4-35B remains the proposer. Before Shift may score,
 					the hosted checkpoint is gated once per pack and model version against
 					sixteen pinned perturbation benchmarks (eleven directional positives
 					across MYC, KRAS, CTNNB1 and MDM2 knockdowns plus five negative
