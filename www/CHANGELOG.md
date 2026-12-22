@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.22.2] - 2026-12-22
+
+### Bug Fixes
+
+- Edit note on experiment
+
 ## [www-v0.22.1] - 2026-12-21
 
 ### Bug Fixes
