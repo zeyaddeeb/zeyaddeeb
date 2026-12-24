@@ -1,5 +1,11 @@
 # Changelog
 
+## [voice-v0.13.0] - 2026-12-24
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [voice-v0.12.0] - 2026-12-21
 
 ### Dependency Updates

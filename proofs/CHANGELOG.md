@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.13.0] - 2026-12-24
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [proofs-v0.12.1] - 2026-12-22
 
 ### Bug Fixes

@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.24.0] - 2026-12-24
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [www-v0.23.0] - 2026-12-22
 
 ### Features
