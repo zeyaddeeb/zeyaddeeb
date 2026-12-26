@@ -1,5 +1,11 @@
 # Changelog
 
+## [crispr-research-v0.13.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [crispr-research-v0.12.3] - 2026-12-22
 
 ### Bug Fixes

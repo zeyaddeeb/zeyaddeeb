@@ -1,5 +1,11 @@
 # Changelog
 
+## [gates-v0.8.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [gates-v0.7.0] - 2026-12-21
 
 ### Dependency Updates

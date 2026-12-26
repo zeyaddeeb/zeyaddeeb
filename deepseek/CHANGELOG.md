@@ -1,5 +1,11 @@
 # Changelog
 
+## [deepseek-v0.12.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [deepseek-v0.11.0] - 2026-12-24
 
 ### Dependency Updates

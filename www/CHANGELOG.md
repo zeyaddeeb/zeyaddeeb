@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.25.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [www-v0.24.0] - 2026-12-24
 
 ### Dependency Updates

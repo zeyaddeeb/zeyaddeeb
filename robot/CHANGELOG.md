@@ -1,5 +1,11 @@
 # Changelog
 
+## [robot-v0.10.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [robot-v0.9.0] - 2026-12-21
 
 ### Dependency Updates

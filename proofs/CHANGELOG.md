@@ -1,5 +1,11 @@
 # Changelog
 
+## [proofs-v0.14.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [proofs-v0.13.0] - 2026-12-24
 
 ### Dependency Updates

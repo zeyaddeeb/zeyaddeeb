@@ -1,5 +1,11 @@
 # Changelog
 
+## [crdt-v0.11.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [crdt-v0.10.0] - 2026-12-24
 
 ### Dependency Updates

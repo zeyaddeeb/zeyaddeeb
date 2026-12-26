@@ -1,5 +1,11 @@
 # Changelog
 
+## [capacity-v0.12.0] - 2026-12-26
+
+### Features
+
+- Build the images for amd64 and arm64
+
 ## [capacity-v0.11.2] - 2026-12-21
 
 ### Bug Fixes
