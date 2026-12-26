@@ -27,12 +27,8 @@ tasks:
     options:
       cache: false
   docker-build:
-    script: docker build --platform=linux/amd64 -t $project:v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml) .
-  docker-tag:
-    script: docker tag $project:v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml) $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/zeyaddeeb/$project:v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml) >/dev/null
-    deps:
-      - "docker-build"
+    script: docker build -t $project:v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml) .
   docker-push:
-    script: docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/zeyaddeeb/$project:v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
-    deps:
-      - "docker-tag"
+    script: $workspaceRoot/scripts/push.sh $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/zeyaddeeb/$project:v$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+    options:
+      cache: false

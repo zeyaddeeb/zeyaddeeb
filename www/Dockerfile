@@ -1,6 +1,8 @@
 FROM oven/bun:1.5.0-alpine AS base
 
-FROM rust:bookworm AS wasm-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine AS build
+
+FROM --platform=$BUILDPLATFORM rust:bookworm AS wasm-builder
 RUN cargo install wasm-pack
 WORKDIR /wasm
 COPY packages/wasm/Cargo.toml packages/wasm/Cargo.lock ./
@@ -11,7 +13,7 @@ RUN wasm-pack build --target nodejs --out-dir ./build/node --no-default-features
 RUN wasm-pack build --target web --out-dir ./build/crdt/browser --out-name crdt --no-default-features --features crdt
 RUN wasm-pack build --target nodejs --out-dir ./build/crdt/node --out-name crdt --no-default-features --features crdt
 
-FROM base AS deps
+FROM build AS manifests
 WORKDIR /app
 
 COPY package.json bun.lock* turbo.json ./
@@ -21,9 +23,14 @@ COPY packages packages
 RUN find apps packages -mindepth 1 -maxdepth 2 -type f ! -name 'package.json' -delete && \
     find apps packages -mindepth 1 -type d -empty -delete
 
+FROM manifests AS deps
 RUN bun install --frozen-lockfile
 
-FROM base AS builder
+FROM manifests AS modules
+ARG TARGETARCH
+RUN bun install --frozen-lockfile --os=linux --cpu="$(echo "$TARGETARCH" | sed s/amd64/x64/)"
+
+FROM build AS builder
 WORKDIR /app
 
 RUN apk add --no-cache nodejs
@@ -59,7 +66,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/apps/*/.next/static ./apps/
 COPY --from=builder --chown=nextjs:nodejs /app/apps/*/public ./apps/*/public
 
 COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=modules /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/bun.lock ./bun.lock
 COPY --from=builder /app/turbo.json ./turbo.json
