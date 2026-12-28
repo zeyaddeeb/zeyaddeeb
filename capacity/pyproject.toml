@@ -19,11 +19,11 @@ build-backend = "uv_build"
 
 [tool.ruff]
 line-length = 79
-target-version = "py315"
+target-version = "py314"
 
 [tool.black]
 line-length = 79
-target-version = ["py315"]
+target-version = ["py314"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL"]

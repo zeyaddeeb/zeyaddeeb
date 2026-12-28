@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.10
 
-ARG PYTHON_VERSION=3.15
+ARG PYTHON_VERSION=3.14
 ARG UV_VERSION=0.14.0
 ARG UNUSED_AT_RUNTIME="numpy pandas python-dateutil six"
 
