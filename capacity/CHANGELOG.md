@@ -1,5 +1,11 @@
 # Changelog
 
+## [capacity-v0.13.1] - 2026-12-28
+
+### Bug Fixes
+
+- Capacity ortools version
+
 ## [capacity-v0.13.0] - 2026-12-28
 
 ### Dependency Updates
