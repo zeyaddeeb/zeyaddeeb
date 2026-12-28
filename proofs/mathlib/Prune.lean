@@ -4,36 +4,57 @@ open Lean
 
 def parts : List String := [".olean", ".olean.private", ".olean.server", ".ir", ".ir.sig"]
 
-def environment (header : String) : IO Environment := do
+def environment (header : String) (notations := false) : IO Environment := do
   initSearchPath (← findSysroot)
+
+  if notations then unsafe enableInitializersExecution
 
   let modules := (← IO.FS.lines header).toList.filterMap fun line =>
     match (line.splitOn " ").filter (· ≠ "") with
     | ["import", name] => some ({ module := name.toName } : Import)
     | _ => none
 
-  importModules modules.toArray {}
+  importModules modules.toArray {} (leakEnv := notations) (loadExts := notations)
+
+def signatures (env : Environment) (constants : Array ConstantInfo) : IO (Array Json × Nat) := do
+  let mut declarations := #[]
+  let mut skipped := 0
+
+  for info in constants do
+    try
+      let format ← (PrettyPrinter.ppExpr info.type).run'.toIO'
+        { fileName := "<PrettyPrinter>", fileMap := default } { env }
+      let type := format.pretty
+
+      if type.length ≤ 2400 then
+        declarations := declarations.push <| Json.mkObj [
+          ("name", toJson info.name.toString),
+          ("type", toJson type),
+          ("refs", toJson <| info.type.getUsedConstants.map Name.toString)]
+    catch _ => skipped := skipped + 1
+
+  return (declarations, skipped)
 
 def exportPremises (out header : String) : IO Unit := do
-  let env ← environment header
+  let env ← environment header (notations := true)
+
+  let usable := env.constants.toList.toArray.filterMap fun (name, info) =>
+    match info with
+    | .thmInfo _ | .defnInfo _ => if name.isInternal then none else some info
+    | _ => none
+
+  let size := 1000
+
+  let tasks ← (Array.range ((usable.size + size - 1) / size)).mapM fun index =>
+    IO.asTask <| signatures env <| usable.extract (index * size) ((index + 1) * size)
+
   let mut declarations : Array Json := #[]
   let mut skipped := 0
 
-  for (name, info) in env.constants.toList do
-    let usable := match info with
-      | .thmInfo _ | .defnInfo _ => true
-      | _ => false
-
-    if usable && !name.isInternal then
-      try
-        let type := (← PrettyPrinter.ppExprLegacy env {} {} {} info.type).pretty
-
-        if type.length ≤ 2400 then
-          declarations := declarations.push <| Json.mkObj [
-            ("name", toJson name.toString),
-            ("type", toJson type),
-            ("refs", toJson <| info.type.getUsedConstants.map Name.toString)]
-      catch _ => skipped := skipped + 1
+  for task in tasks do
+    let (found, missed) ← IO.ofExcept task.get
+    declarations := declarations ++ found
+    skipped := skipped + missed
 
   let toolchain := (← IO.FS.readFile "lean-toolchain").trimAscii.toString
   let version := (toolchain.splitOn ":").getLast!

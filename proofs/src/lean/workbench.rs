@@ -694,8 +694,8 @@ mod tests {
 
     #[test]
     fn reads_pinned_versions() {
-        assert_eq!(lean_version(), "v4.35.0");
-        assert_eq!(mathlib_version(), "v4.35.0");
+        assert_eq!(lean_version(), "v4.37.0");
+        assert_eq!(mathlib_version(), "v4.37.0");
     }
 
     #[test]

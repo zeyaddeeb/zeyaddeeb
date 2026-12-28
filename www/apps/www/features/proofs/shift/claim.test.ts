@@ -16,8 +16,8 @@ const done: ClaimAudit = {
 	status: "done",
 	at: 0,
 	millis: 2_200,
-	lean: "v4.35.0",
-	mathlib: "v4.35.0",
+	lean: "v4.37.0",
+	mathlib: "v4.37.0",
 	lines: [
 		line("statements", true),
 		line("mathlib", true),
@@ -47,7 +47,7 @@ describe("the claim", () => {
 	});
 
 	it("summarizes the audit in one line", () => {
-		expect(auditLine(done)).toBe("4 of 5 passed in 2.2 s · Lean 4.35.0");
+		expect(auditLine(done)).toBe("4 of 5 passed in 2.2 s · Lean 4.37.0");
 		expect(auditLine({ status: "waiting" })).toBe("Lean is loading Mathlib…");
 		expect(auditLine({ status: "unavailable" })).toBe(
 			"Lean is not running here right now.",

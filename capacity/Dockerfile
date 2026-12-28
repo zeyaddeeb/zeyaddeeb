@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.10
 
-ARG PYTHON_VERSION=3.14
-ARG UV_VERSION=0.13.4
+ARG PYTHON_VERSION=3.15
+ARG UV_VERSION=0.14.0
 ARG UNUSED_AT_RUNTIME="numpy pandas python-dateutil six"
 
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
@@ -23,14 +23,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --locked --no-dev --no-install-project \
-        $(printf -- '--no-install-package %s ' $UNUSED_AT_RUNTIME)
+    $(printf -- '--no-install-package %s ' $UNUSED_AT_RUNTIME)
 
 COPY pyproject.toml uv.lock ./
 COPY src ./src
 
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable \
-        $(printf -- '--no-install-package %s ' $UNUSED_AT_RUNTIME)
+    $(printf -- '--no-install-package %s ' $UNUSED_AT_RUNTIME)
 
 FROM python:${PYTHON_VERSION}-slim-trixie AS runtime
 
