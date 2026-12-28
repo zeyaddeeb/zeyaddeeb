@@ -1,5 +1,11 @@
 # Changelog
 
+## [deepseek-v0.13.0] - 2026-12-28
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [deepseek-v0.12.0] - 2026-12-26
 
 ### Features

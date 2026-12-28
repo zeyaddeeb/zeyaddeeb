@@ -1,5 +1,11 @@
 # Changelog
 
+## [bell-v0.13.0] - 2026-12-28
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [bell-v0.12.0] - 2026-12-26
 
 ### Features
