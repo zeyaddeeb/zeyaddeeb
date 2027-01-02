@@ -1,5 +1,11 @@
 # Changelog
 
+## [gates-v0.10.0] - 2027-01-02
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [gates-v0.9.0] - 2026-12-28
 
 ### Dependency Updates
