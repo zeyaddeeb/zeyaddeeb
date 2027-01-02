@@ -30,7 +30,7 @@ pub struct Outcome64 {
 fn fill(scratch: &mut [u8], seed: u64) {
     let mut rng = Rng::new(seed);
     for chunk in scratch.chunks_mut(8) {
-        chunk.copy_from_slice(&rng.next().to_le_bytes());
+        chunk.copy_from_slice(&rng.next_u64().to_le_bytes());
     }
 }
 
@@ -381,7 +381,7 @@ fn aim(op: &Op, x: &mut [u64; 31], scratch: u64, rng: &mut Rng) {
                     _ => small as u64,
                 };
                 let high = if matches!(extend, Extend::Uxtw | Extend::Sxtw) {
-                    rng.next() & 0xffff_ffff_0000_0000
+                    rng.next_u64() & 0xffff_ffff_0000_0000
                 } else {
                     0
                 };
@@ -423,7 +423,7 @@ fn case(rng: &mut Rng, scratch: u64) -> Option<(Case, Op)> {
     Some((
         Case {
             word,
-            seed: rng.next(),
+            seed: rng.next_u64(),
             nzcv: rng.below(16) << 28,
             x,
         },
