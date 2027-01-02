@@ -1,5 +1,11 @@
 # Changelog
 
+## [www-v0.28.0] - 2027-01-02
+
+### Dependency Updates
+
+- **deps**: Update different dependencies
+
 ## [www-v0.27.0] - 2027-01-02
 
 ### Dependency Updates
