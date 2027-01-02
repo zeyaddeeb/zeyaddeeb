@@ -403,7 +403,7 @@
 .pi-source__lines {
 	min-height: 0;
 	overflow: auto;
-	overscroll-behavior: contain;
+	overscroll-behavior-x: contain;
 	border-top: 1px solid var(--pi-rule);
 	border-bottom: 1px solid var(--pi-rule);
 	scrollbar-width: thin;

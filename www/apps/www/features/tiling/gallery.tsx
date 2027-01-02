@@ -278,6 +278,7 @@ function StagedPlate({
 			</div>
 			<canvas
 				ref={canvasRef}
+				data-wheel-zoom
 				className="block h-full w-full cursor-grab active:cursor-grabbing"
 				style={{ touchAction }}
 				aria-label={`${variant.title}, hyperbolic tiling`}

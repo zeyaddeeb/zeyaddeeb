@@ -366,7 +366,6 @@
 
 .sw-think__text {
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	padding: 10px 12px;
 	border: 1px solid var(--sw-rule);
 	background: color-mix(in srgb, var(--ink) 40%, transparent);

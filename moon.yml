@@ -3,6 +3,12 @@ stack: "infrastructure"
 tasks:
   test:
     command: 'echo "No tests to run"'
+  update:
+    script: "scripts/update.sh"
+    options:
+      cache: false
+      runInCI: false
+
   create-local-cluster:
     command: "kind create cluster --name local-dev"
 

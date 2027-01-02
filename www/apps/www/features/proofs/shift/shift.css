@@ -775,7 +775,6 @@
 	min-height: 0;
 	padding-block: 12px;
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	border-top: 1px solid var(--ns-line);
 }
 
@@ -1264,7 +1263,6 @@
 	padding: 0;
 	overflow-y: auto;
 	list-style: none;
-	overscroll-behavior: contain;
 }
 
 .ns .ns-results button {
@@ -1468,7 +1466,6 @@
 	max-width: 900px;
 	padding: 20px;
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	border: 2px solid var(--ns-text);
 }
 
@@ -1705,7 +1702,6 @@
 	height: calc(4 * 1.55em);
 	margin: 0;
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	font-size: 17px;
 	line-height: 1.55;
 }
@@ -1803,7 +1799,6 @@
 	margin: 0;
 	padding: 0;
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	list-style: none;
 }
 

@@ -158,7 +158,12 @@ export function TilingView({
 
 	return (
 		<div ref={wrapRef} className={`grid place-items-center ${className}`}>
-			<canvas ref={canvasRef} className="block" aria-label={variant.title} />
+			<canvas
+				ref={canvasRef}
+				data-wheel-zoom={zoomable || undefined}
+				className="block"
+				aria-label={variant.title}
+			/>
 		</div>
 	);
 }

@@ -244,6 +244,10 @@
 	padding-inline: max(20px, calc((100vw - 1256px) / 2));
 }
 
+html:has([data-wheel-zoom]) {
+	overscroll-behavior-y: auto;
+}
+
 .atlas-viewport {
 	height: max(620px, calc(100svh - 160px));
 }

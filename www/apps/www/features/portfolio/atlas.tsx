@@ -243,6 +243,7 @@ export function WebsiteAtlas() {
 					dragging ? "cursor-grabbing" : "cursor-grab"
 				}`}
 				ref={interactionRef}
+				data-wheel-zoom
 				onPointerDown={onPointerDown}
 				onPointerMove={onPointerMove}
 				onPointerUp={onPointerEnd}
@@ -337,6 +338,7 @@ function PortfolioCard({
 					referrerPolicy="strict-origin-when-cross-origin"
 					sandbox="allow-scripts allow-same-origin"
 				/>
+				<div aria-hidden="true" className="absolute inset-0 z-10" />
 				<div className="paper pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-baseline justify-between gap-3 px-3 py-2">
 					<h3 className="font-display text-base font-medium tracking-tight">
 						{site.title}

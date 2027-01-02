@@ -1,4 +1,4 @@
-$schema: "https://moonrepo.dev/schemas/workspace.json"
+$schema: "https://moonrepo.dev/schemas/v2/workspace.json"
 
 telemetry: false
 
@@ -10,6 +10,8 @@ vcs:
       - "moon sync projects"
     pre-push:
       - "moon sync projects"
+
+defaultProject: "root"
 
 projects:
   root: "."

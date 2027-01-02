@@ -363,7 +363,6 @@
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	overscroll-behavior: contain;
 	font: 400 15px / 1.5 var(--font-serif);
 }
 

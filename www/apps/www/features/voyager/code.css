@@ -394,7 +394,6 @@ html:has(.vg-codesheet[open]) {
 	.vg-code__body {
 		max-height: calc(100svh - 104px - 45px);
 		overflow-y: auto;
-		overscroll-behavior: contain;
 		scrollbar-width: thin;
 		scrollbar-color: var(--vg-rule-2) transparent;
 	}
