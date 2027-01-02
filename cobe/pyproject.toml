@@ -6,7 +6,7 @@ requires-python = ">=3.14"
 dependencies = [
     "astropy>=8.0.3",
     "h5py>=3.16,<4",
-    "numpy>=2.5.5,<3",
+    "numpy>=2.6.0,<3",
     "pillow>=13,<14",
     "rerun-sdk==0.47.0",
     "scipy>=1.18,<2",

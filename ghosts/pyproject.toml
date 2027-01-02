@@ -5,7 +5,7 @@ description = "Reverse-correlation pareidolia, signal detection, and sequence mi
 requires-python = ">=3.14"
 dependencies = [
     "httpx>=0.29.0,<1",
-    "numpy>=2.5.5,<3",
+    "numpy>=2.6.0,<3",
     "pillow>=13,<14",
     "scipy>=1.18,<2",
     "torch>=2.16.0,<3",

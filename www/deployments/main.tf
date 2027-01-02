@@ -5,6 +5,7 @@ resource "helm_release" "www" {
   wait          = false
   wait_for_jobs = false
   timeout       = 1200
+  max_history   = 5
 
   values = [
     templatefile("${path.module}/values/www.overrides.yaml", {
@@ -20,6 +21,7 @@ resource "helm_release" "blog" {
   wait          = false
   wait_for_jobs = false
   timeout       = 1200
+  max_history   = 5
 
   values = [
     templatefile("${path.module}/values/blog.overrides.yaml", {

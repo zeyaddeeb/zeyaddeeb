@@ -1,7 +1,7 @@
 use super::primes::primes_up_to;
 use serde::Serialize;
 
-pub const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
+pub use std::f64::consts::EULER_GAMMA;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

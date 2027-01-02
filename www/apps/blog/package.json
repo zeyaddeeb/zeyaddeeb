@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.36",
+    "@hookform/resolvers": "^7.1.2",
     "@taga3s/highlightjs-terraform": "^1.0.7",
     "@tiptap/extension-code-block-lowlight": "3.35.3",
     "@tiptap/extension-image": "3.35.3",
@@ -31,13 +31,13 @@
     "drizzle-orm": "catalog:",
     "framer-motion": "catalog:",
     "highlight.js": "^11.13.0",
-    "html-react-parser": "^6.1.15",
-    "katex": "^0.19.4",
+    "html-react-parser": "^6.1.16",
+    "katex": "^0.19.8",
     "lowlight": "^3.3.0",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-hook-form": "^7.94.0",
+    "react-hook-form": "^7.95.0",
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
     "rehype-katex": "^7.0.1",
@@ -48,7 +48,7 @@
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
     "server-only": "^0.0.1",
-    "unified": "^11.0.5",
+    "unified": "^11.0.6",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -19,6 +19,7 @@ resource "helm_release" "voice" {
   wait          = false
   wait_for_jobs = false
   timeout       = 1200
+  max_history   = 5
 
   values = [
     templatefile("${path.module}/overrides.yaml", {

@@ -5,6 +5,7 @@ resource "helm_release" "bell" {
   wait          = false
   wait_for_jobs = false
   timeout       = 600
+  max_history   = 5
 
   values = [
     templatefile("${path.module}/overrides.yaml", {
